@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Website Analyzer | PhishGuard</title>
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+
+<aside class="sidebar">
+    <div class="brand">
+        <div class="brand-icon">
+            <i class="fas fa-shield-halved"></i>
+        </div>
+        <h2>Phish<span>Guard</span></h2>
+    </div>
+
+    <div class="nav-label">MAIN MENU</div>
+
+    <nav>
+        <a href="/" class="nav-item">
+            <i class="fas fa-chart-line"></i>
+            <span>Dashboard</span>
+        </a>
+
+        <a href="/url-scanner" class="nav-item">
+            <i class="fas fa-link"></i>
+            <span>URL Scanner</span>
+        </a>
+
+        <a href="/email-analyzer" class="nav-item">
+            <i class="fas fa-envelope"></i>
+            <span>Email Analyzer</span>
+        </a>
+
+        <a href="/website-analyzer" class="nav-item active">
+            <i class="fas fa-globe"></i>
+            <span>Website Analyzer</span>
+        </a>
+
+        <a href="/#recent-activity" class="nav-item">
+            <i class="fas fa-clock-rotate-left"></i>
+            <span>Recent Activity</span>
+        </a>
+    </nav>
+
+    <div class="sidebar-bottom">
+        <div class="protection-status">
+            <div class="status-icon">
+                <i class="fas fa-shield-check"></i>
+            </div>
+            <div>
+                <strong>Protection Active</strong>
+                <small>Website analysis engine ready</small>
+            </div>
+            <span class="status-dot"></span>
+        </div>
+
+        <div class="sidebar-footer">
+            PHISHGUARD SECURITY PLATFORM
+            <br>
+            Version 1.0.0
+        </div>
+    </div>
+</aside>
+
+
+<main class="main-content">
+
+    <header class="topbar">
+        <div>
+            <p class="breadcrumb">Security Platform / Website Intelligence</p>
+            <h1>Website Analyzer</h1>
+        </div>
+
+        <div class="system-status">
+            <span class="online-dot"></span>
+            Analyzer Ready
+        </div>
+    </header>
+
+
+    <section class="website-intro">
+        <div class="tool-icon green">
+            <i class="fas fa-globe"></i>
+        </div>
+
+        <h2>Inspect a Suspicious Website</h2>
+
+        <p>
+            Examine website characteristics, HTML content, password
+            collection forms and external links to identify potential
+            phishing indicators.
+        </p>
+    </section>
+
+
+    <section class="website-form-panel">
+
+        <div class="form-heading">
+            <i class="fas fa-magnifying-glass"></i>
+            <h3>Website Information</h3>
+        </div>
+
+        <form method="POST" action="{{ url_for('main.website_analyzer') }}">
+
+            <label for="url">Website URL <span>*</span></label>
+
+            <div class="url-input-group">
+                <i class="fas fa-globe"></i>
+
+                <input
+                    type="text"
+                    id="url"
+                    name="url"
+                    placeholder="https://example.com"
+                    value="{{ submitted_url }}"
+                    maxlength="2048"
+                    required
+                >
+
+                <button type="submit">
+                    <i class="fas fa-shield-halved"></i>
+                    Analyse Website
+                </button>
+            </div>
+
+            <small class="input-hint">
+                Submit a complete HTTP or HTTPS URL. Website analysis
+                retrieves page content. Only test publicly accessible,
+                trusted websites during development.
+            </small>
+
+        </form>
+    </section>
+
+
+    {% if error %}
+    <div class="scanner-error">
+        <i class="fas fa-circle-exclamation"></i>
+        {{ error }}
+    </div>
+    {% endif %}
+
+
+    {% if result %}
+
+    <section class="results-section">
+
+        <div class="section-heading">
+            <div>
+                <h2>Website Analysis Results</h2>
+                <p>Website intelligence assessment completed.</p>
+            </div>
+        </div>
+
+
+        <div class="result-summary">
+
+            <div class="risk-score-card">
+                <span>WEBSITE RISK SCORE</span>
+
+                <h2>
+                    {{ result.risk_score }}<small>/100</small>
+                </h2>
+
+                <div class="score-track">
+                    <div
+                        class="score-fill {{ result.risk_level|lower }}"
+                        style="width: {{ result.risk_score }}%">
+                    </div>
+                </div>
+            </div>
+
+
+            <div class="risk-level-card">
+                <span>THREAT CLASSIFICATION</span>
+
+                <h2 class="risk-label {{ result.risk_level|lower }}">
+                    {{ result.risk_level }}
+                </h2>
+
+                <p>
+                    {% if result.risk_level == "High" %}
+                        Multiple suspicious website characteristics detected.
+                    {% elif result.risk_level == "Medium" %}
+                        Some suspicious website characteristics detected.
+                    {% elif result.risk_level == "Low" %}
+                        Few suspicious website characteristics detected.
+                    {% else %}
+                        Website risk classification is unavailable.
+                    {% endif %}
+                </p>
+            </div>
+
+        </div>
+
+
+        <div class="result-details">
+
+            <h3>
+                <i class="fas fa-globe"></i>
+                Website Information
+            </h3>
+
+            <div class="detail-row">
+                <span>Submitted URL</span>
+                <strong>{{ result.get('url', submitted_url) }}</strong>
+            </div>
+
+            <div class="detail-row">
+                <span>Hostname</span>
+                <strong>{{ result.get('hostname') or "Unavailable" }}</strong>
+            </div>
+
+            <div class="detail-row">
+                <span>Page Title</span>
+                <strong>{{ result.get('title') or "Not available" }}</strong>
+            </div>
+
+            <div class="detail-row">
+                <span>Analysis Status</span>
+                <strong>{{ result.get('risk_level', 'Unknown') }}</strong>
+            </div>
+
+        </div>
+
+
+        <div class="website-metrics">
+
+            <div class="website-metric-card">
+                <i class="fas fa-list"></i>
+                <span>Total Forms</span>
+                <strong>{{ result.get('forms', 0) }}</strong>
+            </div>
+
+            <div class="website-metric-card">
+                <i class="fas fa-lock"></i>
+                <span>Password Forms</span>
+                <strong>{{ result.get('password_forms', 0) }}</strong>
+            </div>
+
+            <div class="website-metric-card">
+                <i class="fas fa-arrow-up-right-from-square"></i>
+                <span>External Links</span>
+                <strong>{{ result.get('external_link_count', 0) }}</strong>
+            </div>
+
+        </div>
+
+
+        <div class="findings-panel">
+
+            <h3>
+                <i class="fas fa-magnifying-glass-chart"></i>
+                Website Security Findings
+            </h3>
+
+            {% if result.get('findings') %}
+
+                {% for finding in result.get('findings') %}
+
+                <div class="finding-item">
+                    <i class="fas fa-circle-exclamation"></i>
+                    <span>{{ finding }}</span>
+                </div>
+
+                {% endfor %}
+
+            {% else %}
+
+                <div class="finding-item safe-finding">
+                    <i class="fas fa-circle-check"></i>
+                    <span>
+                        No suspicious website characteristics were detected
+                        by the current analysis rules.
+                    </span>
+                </div>
+
+            {% endif %}
+
+        </div>
+
+
+        <div class="analysis-disclaimer">
+            <i class="fas fa-circle-info"></i>
+            This assessment uses heuristic website analysis.
+            A low risk score does not guarantee that a website is safe.
+        </div>
+
+    </section>
+
+    {% endif %}
+
+
+    <footer class="main-footer">
+        <p>© 2026 PhishGuard. Advanced Phishing Detection System.</p>
+        <p>Website Intelligence Module</p>
+    </footer>
+
+</main>
+
+</body>
+</html>

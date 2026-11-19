@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Email Analyzer | PhishGuard</title>
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+
+<aside class="sidebar">
+
+    <div class="brand">
+        <div class="brand-icon">
+            <i class="fas fa-shield-halved"></i>
+        </div>
+        <h2>Phish<span>Guard</span></h2>
+    </div>
+
+    <div class="nav-label">MAIN MENU</div>
+
+    <nav>
+        <a href="/" class="nav-item">
+            <i class="fas fa-chart-line"></i>
+            <span>Dashboard</span>
+        </a>
+
+        <a href="/url-scanner" class="nav-item">
+            <i class="fas fa-link"></i>
+            <span>URL Scanner</span>
+        </a>
+
+        <a href="/email-analyzer" class="nav-item active">
+            <i class="fas fa-envelope"></i>
+            <span>Email Analyzer</span>
+        </a>
+
+        <a href="/#recent-activity" class="nav-item">
+            <i class="fas fa-clock-rotate-left"></i>
+            <span>Recent Activity</span>
+        </a>
+    </nav>
+
+    <div class="sidebar-bottom">
+
+        <div class="protection-status">
+            <div class="status-icon">
+                <i class="fas fa-shield-check"></i>
+            </div>
+
+            <div>
+                <strong>Protection Active</strong>
+                <small>Email analysis engine ready</small>
+            </div>
+
+            <span class="status-dot"></span>
+        </div>
+
+        <div class="sidebar-footer">
+            PHISHGUARD SECURITY PLATFORM
+            <br>
+            Version 1.0.0
+        </div>
+
+    </div>
+
+</aside>
+
+
+<main class="main-content">
+
+    <header class="topbar">
+
+        <div>
+            <p class="breadcrumb">
+                Security Platform / Email Intelligence
+            </p>
+
+            <h1>Email Analyzer</h1>
+        </div>
+
+        <div class="system-status">
+            <span class="online-dot"></span>
+            Analyzer Ready
+        </div>
+
+    </header>
+
+
+    <!-- INTRODUCTION -->
+
+    <section class="email-intro">
+
+        <div class="tool-icon purple">
+            <i class="fas fa-envelope-open-text"></i>
+        </div>
+
+        <h2>Analyse a Suspicious Email</h2>
+
+        <p>
+            Examine suspicious email messages for phishing indicators,
+            deceptive sender information, social engineering and
+            potentially malicious embedded URLs.
+        </p>
+
+    </section>
+
+
+    <!-- EMAIL SUBMISSION FORM -->
+
+    <section class="email-form-panel">
+
+        <div class="form-heading">
+            <i class="fas fa-file-lines"></i>
+            <h3>Email Information</h3>
+        </div>
+
+        <form method="POST" action="{{ url_for('main.email_analyzer') }}">
+
+            <div class="email-form-grid">
+
+                <div class="form-field">
+
+                    <label for="sender">
+                        Sender Email Address <span>*</span>
+                    </label>
+
+                    <input
+                        type="text"
+                        id="sender"
+                        name="sender"
+                        placeholder="support@example.com"
+                        value="{{ sender }}"
+                        maxlength="320"
+                        required
+                    >
+
+                </div>
+
+
+                <div class="form-field">
+
+                    <label for="reply_to">
+                        Reply-To Address
+                    </label>
+
+                    <input
+                        type="text"
+                        id="reply_to"
+                        name="reply_to"
+                        placeholder="Optional reply-to address"
+                        value="{{ reply_to }}"
+                        maxlength="320"
+                    >
+
+                </div>
+
+
+                <div class="form-field full-width">
+
+                    <label for="subject">
+                        Email Subject
+                    </label>
+
+                    <input
+                        type="text"
+                        id="subject"
+                        name="subject"
+                        placeholder="Enter the email subject"
+                        value="{{ subject }}"
+                        maxlength="500"
+                    >
+
+                </div>
+
+
+                <div class="form-field full-width">
+
+                    <label for="body">
+                        Email Message Body <span>*</span>
+                    </label>
+
+                    <textarea
+                        id="body"
+                        name="body"
+                        rows="9"
+                        maxlength="20000"
+                        placeholder="Paste the email message here..."
+                        required
+                    >{{ body }}</textarea>
+
+                    <small>
+                        Maximum 20,000 characters. Avoid including real passwords,
+                        authentication codes or other confidential information.
+                    </small>
+
+                </div>
+
+            </div>
+
+
+            <button type="submit" class="email-submit-button">
+
+                <i class="fas fa-shield-halved"></i>
+                Analyse Email
+
+            </button>
+
+        </form>
+
+    </section>
+
+
+    <!-- ERROR MESSAGE -->
+
+    {% if error %}
+
+    <div class="scanner-error">
+        <i class="fas fa-circle-exclamation"></i>
+        {{ error }}
+    </div>
+
+    {% endif %}
+
+
+    <!-- ANALYSIS RESULTS -->
+
+    {% if result %}
+
+    <section class="results-section">
+
+        <div class="section-heading">
+
+            <div>
+                <h2>Email Analysis Results</h2>
+                <p>Phishing intelligence assessment completed.</p>
+            </div>
+
+        </div>
+
+
+        <div class="result-summary">
+
+            <div class="risk-score-card">
+
+                <span>EMAIL RISK SCORE</span>
+
+                <h2>
+                    {{ result.risk_score }}<small>/100</small>
+                </h2>
+
+                <div class="score-track">
+
+                    <div
+                        class="score-fill {{ result.risk_level|lower }}"
+                        style="width: {{ result.risk_score }}%">
+                    </div>
+
+                </div>
+
+            </div>
+
+
+            <div class="risk-level-card">
+
+                <span>THREAT CLASSIFICATION</span>
+
+                <h2 class="risk-label {{ result.risk_level|lower }}">
+                    {{ result.risk_level }}
+                </h2>
+
+                <p>
+                    {% if result.risk_level == "High" %}
+                        Multiple suspicious email characteristics detected.
+                    {% elif result.risk_level == "Medium" %}
+                        Some suspicious email characteristics detected.
+                    {% elif result.risk_level == "Low" %}
+                        Few suspicious email characteristics detected.
+                    {% else %}
+                        Risk classification unavailable.
+                    {% endif %}
+                </p>
+
+            </div>
+
+        </div>
+
+
+        <!-- EMAIL DETAILS -->
+
+        <div class="result-details">
+
+            <h3>
+                <i class="fas fa-envelope"></i>
+                Analysed Email Information
+            </h3>
+
+            <div class="detail-row">
+                <span>Sender</span>
+                <strong>{{ result.sender }}</strong>
+            </div>
+
+            <div class="detail-row">
+                <span>Sender Name</span>
+                <strong>{{ result.sender_name or "Not provided" }}</strong>
+            </div>
+
+            <div class="detail-row">
+                <span>Reply-To</span>
+                <strong>{{ result.reply_to or "Not provided" }}</strong>
+            </div>
+
+            <div class="detail-row">
+                <span>Subject</span>
+                <strong>{{ result.subject or "No subject provided" }}</strong>
+            </div>
+
+        </div>
+
+
+        <!-- SECURITY FINDINGS -->
+
+        <div class="findings-panel">
+
+            <h3>
+                <i class="fas fa-magnifying-glass-chart"></i>
+                Phishing Indicators
+            </h3>
+
+            {% if result.findings %}
+
+                {% for finding in result.findings %}
+
+                <div class="finding-item">
+
+                    <i class="fas fa-circle-exclamation"></i>
+
+                    <span>{{ finding }}</span>
+
+                </div>
+
+                {% endfor %}
+
+            {% else %}
+
+                <div class="finding-item safe-finding">
+
+                    <i class="fas fa-circle-check"></i>
+
+                    <span>
+                        No suspicious email characteristics were detected
+                        by the current analysis rules.
+                    </span>
+
+                </div>
+
+            {% endif %}
+
+        </div>
+
+
+        <!-- EMBEDDED URLS -->
+
+        <div class="findings-panel">
+
+            <h3>
+                <i class="fas fa-link"></i>
+                Embedded URLs
+            </h3>
+
+            {% if result.embedded_urls %}
+
+                {% for url in result.embedded_urls %}
+
+                <div class="finding-item">
+
+                    <i class="fas fa-globe"></i>
+
+                    <span>
+                        {{ url.url if url is mapping else url }}
+                    </span>
+
+                </div>
+
+                {% endfor %}
+
+            {% else %}
+
+                <div class="finding-item safe-finding">
+
+                    <i class="fas fa-circle-check"></i>
+
+                    <span>No embedded URLs were identified.</span>
+
+                </div>
+
+            {% endif %}
+
+        </div>
+
+
+        <div class="analysis-disclaimer">
+
+            <i class="fas fa-circle-info"></i>
+
+            This assessment uses heuristic email analysis.
+            A low risk score does not guarantee that an email is legitimate.
+
+        </div>
+
+    </section>
+
+    {% endif %}
+
+
+    <footer class="main-footer">
+
+        <p>
+            © 2026 PhishGuard. Advanced Phishing Detection System.
+        </p>
+
+        <p>Email Intelligence Module</p>
+
+    </footer>
+
+</main>
+
+</body>
+</html>
