@@ -8,6 +8,8 @@ from config import Config
 from app.database import (
     get_recent_analyses,
     get_analysis_by_id,
+    get_db_connection,
+    search_analyses,
     save_analysis
 )
 
@@ -445,6 +447,56 @@ class TestPhishGuardRoutes(unittest.TestCase):
                 analysis["target"],
                 "https://persistent-example.com"
             )
-            
+
+    def test_malformed_json_is_handled_safely(self):
+        """Verify that malformed JSON does not crash database retrieval."""
+
+        with self.app.app_context():
+
+            analysis_id = save_analysis(
+                analysis_type="URL",
+                target="https://example.com",
+                risk_score=20,
+                risk_level="Low"
+            )
+
+            connection = get_db_connection()
+
+            try:
+                connection.execute("""
+                    UPDATE analyses
+                    SET findings = ?, details = ?
+                    WHERE id = ?
+                """, (
+                    "{invalid json",
+                    "{broken json",
+                    analysis_id
+                ))
+
+                connection.commit()
+
+            finally:
+                connection.close()
+
+            # Test retrieval by ID.
+            analysis = get_analysis_by_id(analysis_id)
+
+            self.assertEqual(analysis["findings"], [])
+            self.assertEqual(analysis["details"], {})
+
+            # Test recent analysis retrieval.
+            recent = get_recent_analyses(limit=10)
+
+            self.assertEqual(recent[0]["findings"], [])
+            self.assertEqual(recent[0]["details"], {})
+
+            # Test search retrieval.
+            searched = search_analyses(
+                search_term="example.com"
+            )
+
+            self.assertEqual(searched[0]["findings"], [])
+            self.assertEqual(searched[0]["details"], {})
+
 if __name__ == "__main__":
     unittest.main()

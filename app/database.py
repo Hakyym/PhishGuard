@@ -1,7 +1,17 @@
-import sqlite3
 import json
+import sqlite3
 
 from flask import current_app
+
+
+def safe_json_loads(value, fallback):
+    """Safely decode JSON data, returning a fallback if decoding fails."""
+
+    try:
+        return json.loads(value) if value else fallback
+
+    except (json.JSONDecodeError, TypeError):
+        return fallback
 
 
 def get_db_connection():
@@ -113,12 +123,14 @@ def get_recent_analyses(limit=20):
 
         item = dict(record)
 
-        item["findings"] = json.loads(
-            item["findings"] or "[]"
+        item["findings"] = safe_json_loads(
+            item["findings"],
+            []
         )
 
-        item["details"] = json.loads(
-            item["details"] or "{}"
+        item["details"] = safe_json_loads(
+            item["details"],
+            {}
         )
 
         results.append(item)
@@ -146,12 +158,14 @@ def get_analysis_by_id(analysis_id):
 
     result = dict(record)
 
-    result["findings"] = json.loads(
-        result["findings"] or "[]"
+    result["findings"] = safe_json_loads(
+        result["findings"],
+        []
     )
 
-    result["details"] = json.loads(
-        result["details"] or "{}"
+    result["details"] = safe_json_loads(
+        result["details"],
+        {}
     )
 
     return result
@@ -211,12 +225,14 @@ def search_analyses(
 
         item = dict(record)
 
-        item["findings"] = json.loads(
-            item["findings"] or "[]"
+        item["findings"] = safe_json_loads(
+            item["findings"],
+            []
         )
 
-        item["details"] = json.loads(
-            item["details"] or "{}"
+        item["details"] = safe_json_loads(
+            item["details"],
+            {}
         )
 
         results.append(item)
