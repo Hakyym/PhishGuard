@@ -1,0 +1,224 @@
+import sqlite3
+import json
+
+from flask import current_app
+
+
+def get_db_connection():
+    """Create a connection to the PhishGuard database."""
+
+    connection = sqlite3.connect(
+        current_app.config["DATABASE"],
+        timeout=10
+    )
+
+    connection.row_factory = sqlite3.Row
+
+    return connection
+
+
+def init_db(app):
+    """Create the database and analysis history table."""
+
+    with app.app_context():
+
+        connection = get_db_connection()
+
+        try:
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS analyses (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    analysis_type TEXT NOT NULL,
+                    target TEXT NOT NULL,
+                    risk_score INTEGER NOT NULL,
+                    risk_level TEXT NOT NULL,
+                    findings TEXT,
+                    details TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+
+            connection.execute("""
+                CREATE INDEX IF NOT EXISTS idx_analyses_created_at
+                ON analyses(created_at)
+            """)
+
+            connection.commit()
+
+        finally:
+            connection.close()
+
+
+def save_analysis(
+    analysis_type,
+    target,
+    risk_score,
+    risk_level,
+    findings=None,
+    details=None
+):
+    """Save an analysis result to the database."""
+
+    connection = get_db_connection()
+
+    try:
+        cursor = connection.execute("""
+            INSERT INTO analyses (
+                analysis_type,
+                target,
+                risk_score,
+                risk_level,
+                findings,
+                details
+            )
+            VALUES (?, ?, ?, ?, ?, ?)
+        """, (
+            analysis_type,
+            target,
+            risk_score,
+            risk_level,
+            json.dumps(findings or []),
+            json.dumps(details or {})
+        ))
+
+        connection.commit()
+
+        return cursor.lastrowid
+
+    finally:
+        connection.close()
+
+
+def get_recent_analyses(limit=20):
+    """Retrieve the most recent analysis records."""
+
+    limit = max(1, min(int(limit), 1000))
+
+    connection = get_db_connection()
+
+    try:
+        records = connection.execute("""
+            SELECT *
+            FROM analyses
+            ORDER BY created_at DESC, id DESC
+            LIMIT ?
+        """, (limit,)).fetchall()
+
+    finally:
+        connection.close()
+
+    results = []
+
+    for record in records:
+
+        item = dict(record)
+
+        item["findings"] = json.loads(
+            item["findings"] or "[]"
+        )
+
+        item["details"] = json.loads(
+            item["details"] or "{}"
+        )
+
+        results.append(item)
+
+    return results
+
+
+def get_analysis_by_id(analysis_id):
+    """Retrieve an individual analysis record."""
+
+    connection = get_db_connection()
+
+    try:
+        record = connection.execute("""
+            SELECT *
+            FROM analyses
+            WHERE id = ?
+        """, (analysis_id,)).fetchone()
+
+    finally:
+        connection.close()
+
+    if record is None:
+        return None
+
+    result = dict(record)
+
+    result["findings"] = json.loads(
+        result["findings"] or "[]"
+    )
+
+    result["details"] = json.loads(
+        result["details"] or "{}"
+    )
+
+    return result
+
+
+def search_analyses(
+    search_term="",
+    analysis_type="",
+    risk_level="",
+    limit=100
+):
+    """Search and filter analysis records."""
+
+    limit = max(1, min(int(limit), 1000))
+
+    connection = get_db_connection()
+
+    try:
+        query = """
+            SELECT *
+            FROM analyses
+            WHERE 1=1
+        """
+
+        parameters = []
+
+        if search_term:
+            query += " AND target LIKE ?"
+            parameters.append(f"%{search_term.strip()}%")
+
+        if analysis_type:
+            query += " AND analysis_type = ?"
+            parameters.append(analysis_type)
+
+        if risk_level:
+            query += " AND risk_level = ?"
+            parameters.append(risk_level)
+
+        query += """
+            ORDER BY created_at DESC, id DESC
+            LIMIT ?
+        """
+
+        parameters.append(limit)
+
+        records = connection.execute(
+            query,
+            parameters
+        ).fetchall()
+
+    finally:
+        connection.close()
+
+    results = []
+
+    for record in records:
+
+        item = dict(record)
+
+        item["findings"] = json.loads(
+            item["findings"] or "[]"
+        )
+
+        item["details"] = json.loads(
+            item["details"] or "{}"
+        )
+
+        results.append(item)
+
+    return results

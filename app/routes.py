@@ -4,22 +4,65 @@ from app.engines.url_detector import analyze_url
 from app.engines.email_analyzer import analyze_email
 from app.engines.website_analyzer import analyze_website
 
+from app.database import (
+    save_analysis,
+    get_recent_analyses,
+    get_analysis_by_id,
+    search_analyses
+)
+from io import BytesIO
+from xml.sax.saxutils import escape
+
+from flask import send_file
+
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.units import mm
+from reportlab.platypus import (
+    SimpleDocTemplate,
+    Paragraph,
+    Spacer,
+    Table,
+    TableStyle
+)
+
 main = Blueprint("main", __name__)
 
 
+# --------------------------------------------------
+# DASHBOARD
+# --------------------------------------------------
+
 @main.route("/", methods=["GET"])
 def dashboard():
-    return render_template("index.html")
 
+    recent_analyses = get_recent_analyses(limit=5)
+
+    return render_template(
+        "index.html",
+        recent_analyses=recent_analyses
+    )
+
+
+# --------------------------------------------------
+# HEALTH CHECK
+# --------------------------------------------------
 
 @main.route("/health", methods=["GET"])
 def health_check():
+
     return jsonify({
         "application": "PhishGuard",
         "status": "operational",
         "message": "PhishGuard application is running."
     }), 200
 
+
+# --------------------------------------------------
+# URL SCANNER
+# --------------------------------------------------
 
 @main.route("/url-scanner", methods=["GET", "POST"])
 def url_scanner():
@@ -41,12 +84,30 @@ def url_scanner():
         else:
             result = analyze_url(submitted_url)
 
+            if result.get("valid"):
+                save_analysis(
+                    analysis_type="URL",
+                    target=submitted_url,
+                    risk_score=result.get("risk_score", 0),
+                    risk_level=result.get("risk_level", "Unknown"),
+                    findings=result.get("findings", []),
+                    details={
+                        "hostname": result.get("hostname")
+                    }
+                )
+
     return render_template(
         "url_scanner.html",
         result=result,
         submitted_url=submitted_url,
         error=error
     )
+
+
+# --------------------------------------------------
+# EMAIL ANALYZER
+# --------------------------------------------------
+
 @main.route("/email-analyzer", methods=["GET", "POST"])
 def email_analyzer():
 
@@ -85,6 +146,20 @@ def email_analyzer():
                 reply_to=reply_to or None
             )
 
+            save_analysis(
+                analysis_type="Email",
+                target=sender,
+                risk_score=result.get("risk_score", 0),
+                risk_level=result.get("risk_level", "Unknown"),
+                findings=result.get("findings", []),
+                details={
+                    "sender_name": result.get("sender_name"),
+                    "reply_to": result.get("reply_to"),
+                    "subject": result.get("subject"),
+                    "embedded_urls": result.get("embedded_urls", [])
+                }
+            )
+
     return render_template(
         "email_analyzer.html",
         result=result,
@@ -94,6 +169,12 @@ def email_analyzer():
         subject=subject,
         body=body
     )
+
+
+# --------------------------------------------------
+# WEBSITE ANALYZER
+# --------------------------------------------------
+
 @main.route("/website-analyzer", methods=["GET", "POST"])
 def website_analyzer():
 
@@ -114,9 +195,254 @@ def website_analyzer():
         else:
             result = analyze_website(submitted_url)
 
+            if result.get("risk_score") is not None:
+                save_analysis(
+                    analysis_type="Website",
+                    target=submitted_url,
+                    risk_score=result.get("risk_score", 0),
+                    risk_level=result.get("risk_level", "Unknown"),
+                    findings=result.get("findings", []),
+                    details={
+                        "hostname": result.get("hostname"),
+                        "title": result.get("title"),
+                        "forms": result.get("forms", 0),
+                        "password_forms": result.get("password_forms", 0),
+                        "external_link_count": result.get(
+                            "external_link_count", 0
+                        )
+                    }
+                )
+
     return render_template(
         "website_analyzer.html",
         result=result,
         error=error,
         submitted_url=submitted_url
+    )
+
+
+# --------------------------------------------------
+# ANALYSIS HISTORY
+# --------------------------------------------------
+
+@main.route("/history", methods=["GET"])
+def analysis_history():
+
+    search_term = request.args.get("search", "").strip()
+    analysis_type = request.args.get("type", "").strip()
+    risk_level = request.args.get("risk", "").strip()
+
+    allowed_types = ["URL", "Email", "Website"]
+    allowed_risks = ["Low", "Medium", "High"]
+
+    if analysis_type not in allowed_types:
+        analysis_type = ""
+
+    if risk_level not in allowed_risks:
+        risk_level = ""
+
+    analyses = search_analyses(
+        search_term=search_term,
+        analysis_type=analysis_type,
+        risk_level=risk_level,
+        limit=100
+    )
+
+    return render_template(
+        "history.html",
+        analyses=analyses,
+        search_term=search_term,
+        selected_type=analysis_type,
+        selected_risk=risk_level
+    )
+
+
+# --------------------------------------------------
+# INDIVIDUAL ANALYSIS DETAILS
+# --------------------------------------------------
+
+@main.route("/history/<int:analysis_id>", methods=["GET"])
+def analysis_details(analysis_id):
+
+    analysis = get_analysis_by_id(analysis_id)
+
+    if analysis is None:
+        return render_template("404.html"), 404
+
+    return render_template(
+        "analysis_details.html",
+        analysis=analysis
+    )
+# --------------------------------------------------
+# PDF ANALYSIS REPORT EXPORT
+# --------------------------------------------------
+
+@main.route("/history/<int:analysis_id>/report", methods=["GET"])
+def export_analysis_report(analysis_id):
+
+    analysis = get_analysis_by_id(analysis_id)
+
+    if analysis is None:
+        return render_template("404.html"), 404
+
+    buffer = BytesIO()
+
+    document = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        rightMargin=20 * mm,
+        leftMargin=20 * mm,
+        topMargin=20 * mm,
+        bottomMargin=20 * mm
+    )
+
+    styles = getSampleStyleSheet()
+
+    title_style = ParagraphStyle(
+        "ReportTitle",
+        parent=styles["Title"],
+        fontSize=20,
+        textColor=colors.HexColor("#7629e8"),
+        alignment=TA_CENTER,
+        spaceAfter=10
+    )
+
+    section_style = ParagraphStyle(
+        "SectionHeading",
+        parent=styles["Heading2"],
+        textColor=colors.HexColor("#252b45"),
+        spaceBefore=15,
+        spaceAfter=8
+    )
+
+    normal_style = styles["BodyText"]
+
+    story = []
+
+    # Report heading
+    story.append(Paragraph("PhishGuard", title_style))
+
+    story.append(
+        Paragraph(
+            "Security Analysis Report",
+            styles["Heading2"]
+        )
+    )
+
+    story.append(Spacer(1, 15))
+
+    # Assessment information
+    story.append(
+        Paragraph("Assessment Overview", section_style)
+    )
+
+    overview = [
+        ["Assessment ID", str(analysis["id"])],
+        ["Analysis Type", str(analysis["analysis_type"])],
+        ["Target", str(analysis["target"])],
+        ["Risk Score", f'{analysis["risk_score"]}/100'],
+        ["Risk Classification", str(analysis["risk_level"])],
+        ["Date Analysed", str(analysis["created_at"])]
+    ]
+
+    overview_table = Table(
+        [
+            [
+                Paragraph(f"<b>{escape(key)}</b>", normal_style),
+                Paragraph(escape(value), normal_style)
+            ]
+            for key, value in overview
+        ],
+        colWidths=[45 * mm, 115 * mm]
+    )
+
+    overview_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#f0ebfa")),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#dddddd")),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("PADDING", (0, 0), (-1, -1), 9)
+    ]))
+
+    story.append(overview_table)
+
+    # Security findings
+    story.append(
+        Paragraph("Security Findings", section_style)
+    )
+
+    findings = analysis.get("findings", [])
+
+    if findings:
+        for finding in findings:
+            story.append(
+                Paragraph(
+                    f"&bull; {escape(str(finding))}",
+                    normal_style
+                )
+            )
+            story.append(Spacer(1, 6))
+    else:
+        story.append(
+            Paragraph(
+                "No security findings were recorded.",
+                normal_style
+            )
+        )
+
+    # Additional information
+    story.append(
+        Paragraph(
+            "Additional Assessment Information",
+            section_style
+        )
+    )
+
+    details = analysis.get("details", {})
+
+    if details:
+        for key, value in details.items():
+
+            label = escape(str(key).replace("_", " ").title())
+            content = escape(str(value)) if value is not None else "Not provided"
+
+            story.append(
+                Paragraph(
+                    f"<b>{label}:</b> {content}",
+                    normal_style
+                )
+            )
+
+            story.append(Spacer(1, 6))
+
+    else:
+        story.append(
+            Paragraph(
+                "No additional information is available.",
+                normal_style
+            )
+        )
+
+    # Report disclaimer
+    story.append(Spacer(1, 25))
+
+    story.append(
+        Paragraph(
+            "Generated by PhishGuard Security Platform. "
+            "This report presents automated, heuristic-based "
+            "security analysis and should not be treated as "
+            "a guarantee that a target is safe.",
+            styles["Italic"]
+        )
+    )
+
+    # Generate PDF
+    document.build(story)
+
+    buffer.seek(0)
+
+    return send_file(
+        buffer,
+        mimetype="application/pdf",
+        as_attachment=True,
+        download_name=f"phishguard_analysis_{analysis_id}.pdf"
     )

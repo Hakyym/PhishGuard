@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Record Not Found | PhishGuard</title>
+
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='css/style.css') }}"
+    >
+</head>
+
+<body>
+
+    <main class="history-container">
+
+        <section class="history-panel history-empty">
+
+            <h2>404 - Analysis Not Found</h2>
+
+            <p>
+                The requested analysis record does not exist
+                or may have been removed.
+            </p>
+
+            <a
+                href="{{ url_for('main.analysis_history') }}"
+                class="reset-button"
+            >
+                Return to Analysis History
+            </a>
+
+        </section>
+
+    </main>
+
+</body>
+</html>

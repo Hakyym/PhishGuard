@@ -1,240 +1,352 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="PhishGuard - Advanced Phishing Detection and Analysis Platform">
-    <title>PhishGuard | Security Dashboard</title>
+\<!DOCTYPE html>
 
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-</head>
+\<html lang="en">
 
-<body>
+\<head>     \<meta charset="UTF-8">     \<meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <aside class="sidebar">
-        <div class="brand">
-            <div class="brand-icon">
+```
+<meta name="description" content="PhishGuard - Advanced Phishing Detection and Analysis Platform">
+
+<title>PhishGuard | Security Dashboard</title>
+
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+```
+
+\</head>
+
+\<body>
+
+```
+<!-- SIDEBAR -->
+<aside class="sidebar">
+
+    <div class="brand">
+        <div class="brand-icon">
+            <i class="fas fa-shield-halved"></i>
+        </div>
+
+        <h2>Phish<span>Guard</span></h2>
+    </div>
+
+    <div class="nav-label">MAIN MENU</div>
+
+    <nav>
+
+        <a href="/" class="nav-item active">
+            <i class="fas fa-chart-line"></i>
+            <span>Dashboard</span>
+        </a>
+
+        <a href="#analysis-tools" class="nav-item">
+            <i class="fas fa-magnifying-glass"></i>
+            <span>Security Analysis</span>
+        </a>
+
+        <a href="{{ url_for('main.analysis_history') }}" class="nav-item">
+            <i class="fas fa-clock-rotate-left"></i>
+            <span>Recent Activity</span>
+        </a>
+
+    </nav>
+
+    <div class="sidebar-bottom">
+
+        <div class="protection-status">
+
+            <div class="status-icon">
+                <i class="fas fa-shield-check"></i>
+            </div>
+
+            <div>
+                <strong>Protection Active</strong>
+                <small>Analysis engines ready</small>
+            </div>
+
+            <span class="status-dot"></span>
+
+        </div>
+
+        <div class="sidebar-footer">
+            PHISHGUARD SECURITY PLATFORM
+            <br>
+            Version 1.0.0
+        </div>
+
+    </div>
+
+</aside>
+
+
+<!-- MAIN CONTENT -->
+<main class="main-content">
+
+    <!-- TOPBAR -->
+    <header class="topbar">
+
+        <div>
+            <p class="breadcrumb">Security Platform / Dashboard</p>
+            <h1>Security Dashboard</h1>
+        </div>
+
+        <div class="system-status">
+            <span class="online-dot"></span>
+            All Systems Operational
+        </div>
+
+    </header>
+
+
+    <!-- WELCOME SECTION -->
+    <section class="welcome-section">
+
+        <div>
+
+            <span class="welcome-tag">CYBERSECURITY INTELLIGENCE</span>
+
+            <h2>Stay Ahead of <span>Phishing Threats.</span></h2>
+
+            <p>
+                Analyse suspicious URLs, emails and websites.
+                Identify potential threats before they compromise your security.
+            </p>
+
+            <a href="#analysis-tools" class="primary-button">
+                Start Security Analysis
+                <i class="fas fa-arrow-right"></i>
+            </a>
+
+        </div>
+
+        <div class="welcome-visual">
+
+            <div class="shield-circle">
                 <i class="fas fa-shield-halved"></i>
             </div>
-            <h2>Phish<span>Guard</span></h2>
+
+            <span class="orbit orbit-one"></span>
+            <span class="orbit orbit-two"></span>
+
         </div>
 
-        <div class="nav-label">MAIN MENU</div>
+    </section>
 
-        <nav>
-            <a href="/" class="nav-item active">
-                <i class="fas fa-chart-line"></i>
-                <span>Dashboard</span>
-            </a>
 
-            <a href="#analysis-tools" class="nav-item">
-                <i class="fas fa-magnifying-glass"></i>
-                <span>Security Analysis</span>
-            </a>
+    <!-- SECURITY OVERVIEW -->
+    <section class="section-heading">
 
-            <a href="#recent-activity" class="nav-item">
-                <i class="fas fa-clock-rotate-left"></i>
-                <span>Recent Activity</span>
-            </a>
-        </nav>
-
-        <div class="sidebar-bottom">
-            <div class="protection-status">
-                <div class="status-icon">
-                    <i class="fas fa-shield-check"></i>
-                </div>
-                <div>
-                    <strong>Protection Active</strong>
-                    <small>Analysis engines ready</small>
-                </div>
-                <span class="status-dot"></span>
-            </div>
-
-            <div class="sidebar-footer">
-                PHISHGUARD SECURITY PLATFORM
-                <br>
-                Version 1.0.0
-            </div>
+        <div>
+            <h2>Security Overview</h2>
+            <p>Your phishing detection environment at a glance.</p>
         </div>
-    </aside>
+
+    </section>
 
 
-    <main class="main-content">
+    <!-- STATISTICS -->
+    <section class="stats-grid">
 
-        <header class="topbar">
+        <div class="stat-card">
+
+            <div class="stat-icon purple">
+                <i class="fas fa-link"></i>
+            </div>
+
+            <div class="stat-info">
+                <p>Analysis Modules</p>
+                <h3>03</h3>
+                <small>URL, Email & Website</small>
+            </div>
+
+        </div>
+
+
+        <div class="stat-card">
+
+            <div class="stat-icon green">
+                <i class="fas fa-shield-halved"></i>
+            </div>
+
+            <div class="stat-info">
+                <p>System Status</p>
+                <h3>Active</h3>
+                <small>All engines loaded</small>
+            </div>
+
+        </div>
+
+
+        <div class="stat-card">
+
+            <div class="stat-icon orange">
+                <i class="fas fa-triangle-exclamation"></i>
+            </div>
+
+            <div class="stat-info">
+                <p>Threat Intelligence</p>
+                <h3>Rule-Based</h3>
+                <small>Heuristic detection</small>
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- SECURITY ANALYSIS TOOLS -->
+    <section class="analysis-section" id="analysis-tools">
+
+        <div class="section-heading">
+
             <div>
-                <p class="breadcrumb">Security Platform / Dashboard</p>
-                <h1>Security Dashboard</h1>
+                <h2>Security Analysis Tools</h2>
+                <p>Select an analysis module to investigate a potential threat.</p>
             </div>
 
-            <div class="system-status">
-                <span class="online-dot"></span>
-                All Systems Operational
-            </div>
-        </header>
+        </div>
 
 
-        <section class="welcome-section">
-            <div>
-                <span class="welcome-tag">CYBERSECURITY INTELLIGENCE</span>
-                <h2>Stay Ahead of <span>Phishing Threats.</span></h2>
-                <p>
-                    Analyse suspicious URLs, emails and websites.
-                    Identify potential threats before they compromise your security.
-                </p>
+        <div class="tools-grid">
 
-                <a href="#analysis-tools" class="primary-button">
-                    Start Security Analysis
-                    <i class="fas fa-arrow-right"></i>
-                </a>
-            </div>
+            <!-- URL SCANNER -->
+            <div class="tool-card">
 
-            <div class="welcome-visual">
-                <div class="shield-circle">
-                    <i class="fas fa-shield-halved"></i>
-                </div>
-                <span class="orbit orbit-one"></span>
-                <span class="orbit orbit-two"></span>
-            </div>
-        </section>
-
-
-        <section class="section-heading">
-            <div>
-                <h2>Security Overview</h2>
-                <p>Your phishing detection environment at a glance.</p>
-            </div>
-        </section>
-
-
-        <section class="stats-grid">
-
-            <div class="stat-card">
-                <div class="stat-icon purple">
+                <div class="tool-icon blue">
                     <i class="fas fa-link"></i>
                 </div>
-                <div class="stat-info">
-                    <p>Analysis Modules</p>
-                    <h3>03</h3>
-                    <small>URL, Email & Website</small>
-                </div>
-            </div>
 
-            <div class="stat-card">
-                <div class="stat-icon green">
-                    <i class="fas fa-shield-halved"></i>
-                </div>
-                <div class="stat-info">
-                    <p>System Status</p>
-                    <h3>Active</h3>
-                    <small>All engines loaded</small>
-                </div>
-            </div>
+                <span class="tool-category">URL INTELLIGENCE</span>
 
-            <div class="stat-card">
-                <div class="stat-icon orange">
-                    <i class="fas fa-triangle-exclamation"></i>
-                </div>
-                <div class="stat-info">
-                    <p>Threat Intelligence</p>
-                    <h3>Rule-Based</h3>
-                    <small>Heuristic detection</small>
-                </div>
-            </div>
+                <h3>URL Scanner</h3>
 
-        </section>
+                <p>
+                    Inspect suspicious links for potentially malicious
+                    characteristics, deceptive domains and suspicious URL patterns.
+                </p>
 
-
-        <section class="analysis-section" id="analysis-tools">
-
-            <div class="section-heading">
-                <div>
-                    <h2>Security Analysis Tools</h2>
-                    <p>Select an analysis module to investigate a potential threat.</p>
-                </div>
-            </div>
-
-
-            <div class="tools-grid">
-
-                <div class="tool-card">
-                    <div class="tool-icon blue">
-                        <i class="fas fa-link"></i>
-                    </div>
-
-                    <span class="tool-category">URL INTELLIGENCE</span>
-
-                    <h3>URL Scanner</h3>
-
-                    <p>
-                        Inspect suspicious links for potentially malicious
-                        characteristics, deceptive domains and suspicious URL patterns.
-                    </p>
-
-                    <a href="#" class="tool-link">
-                        Launch Scanner
-                        <i class="fas fa-arrow-right"></i>
-                    </a>
-                </div>
-
-
-                <div class="tool-card">
-                    <div class="tool-icon purple">
-                        <i class="fas fa-envelope-open-text"></i>
-                    </div>
-
-                    <span class="tool-category">EMAIL INTELLIGENCE</span>
-
-                    <h3>Email Analyzer</h3>
-
-                    <p>
-                        Examine suspicious emails for social engineering,
-                        deceptive sender information and embedded malicious links.
-                    </p>
-
-                    <a href="{{ url_for('main.email_analyzer') }}" class="tool-link">
-                        Launch Analyzer
-                        <i class="fas fa-arrow-right"></i>
+                <a href="{{ url_for('main.url_scanner') }}" class="tool-link">
+                    Launch Scanner
+                    <i class="fas fa-arrow-right"></i>
                 </a>
+
+            </div>
+
+
+            <!-- EMAIL ANALYZER -->
+            <div class="tool-card">
+
+                <div class="tool-icon purple">
+                    <i class="fas fa-envelope-open-text"></i>
                 </div>
 
+                <span class="tool-category">EMAIL INTELLIGENCE</span>
 
-                <div class="tool-card">
-                    <div class="tool-icon orange">
-                        <i class="fas fa-globe"></i>
+                <h3>Email Analyzer</h3>
+
+                <p>
+                    Examine suspicious emails for social engineering,
+                    deceptive sender information and embedded malicious links.
+                </p>
+
+                <a href="{{ url_for('main.email_analyzer') }}" class="tool-link">
+                    Launch Analyzer
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+
+            </div>
+
+
+            <!-- WEBSITE ANALYZER -->
+            <div class="tool-card">
+
+                <div class="tool-icon orange">
+                    <i class="fas fa-globe"></i>
+                </div>
+
+                <span class="tool-category">WEB INTELLIGENCE</span>
+
+                <h3>Website Analyzer</h3>
+
+                <p>
+                    Inspect website characteristics, password forms,
+                    external links and suspicious phishing indicators.
+                </p>
+
+                <a href="{{ url_for('main.website_analyzer') }}" class="tool-link">
+                    Launch Analyzer
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- RECENT ACTIVITY -->
+    <section class="activity-section" id="recent-activity">
+
+        <div class="section-heading">
+
+            <div>
+                <h2>Recent Activity</h2>
+                <p>Your latest security analysis records.</p>
+            </div>
+
+            <a href="{{ url_for('main.analysis_history') }}" class="tool-link">
+                View All
+                <i class="fas fa-arrow-right"></i>
+            </a>
+
+        </div>
+
+
+        {% if recent_analyses %}
+
+            <div class="recent-activity-list">
+
+                {% for analysis in recent_analyses %}
+
+                    <div class="recent-activity-item">
+
+                        <div class="recent-activity-info">
+
+                            <h3>
+                                {{ analysis.analysis_type }} Analysis
+                            </h3>
+
+                            <p>{{ analysis.target }}</p>
+
+                        </div>
+
+
+                        <div class="recent-activity-result">
+
+                            <strong>
+                                {{ analysis.risk_score }}/100
+                            </strong>
+
+                            <span class="risk-badge {{ analysis.risk_level|lower }}">
+                                {{ analysis.risk_level }}
+                            </span>
+
+                        </div>
+
                     </div>
 
-                    <span class="tool-category">WEB INTELLIGENCE</span>
-
-                    <h3>Website Analyzer</h3>
-
-                    <p>
-                        Inspect website characteristics, password forms,
-                        external links and suspicious phishing indicators.
-                    </p>
-
-                    <a href="{{ url_for('main.website_analyzer') }}" class="tool-link">
-                        Launch Analyzer
-                        <i class="fas fa-arrow-right"></i>
-                    </a>
-                </div>
+                {% endfor %}
 
             </div>
-        </section>
 
 
-        <section class="activity-section" id="recent-activity">
-
-            <div class="section-heading">
-                <div>
-                    <h2>Recent Activity</h2>
-                    <p>Analysis history will appear here.</p>
-                </div>
-            </div>
+        {% else %}
 
             <div class="empty-state">
+
                 <div class="empty-icon">
                     <i class="fas fa-folder-open"></i>
                 </div>
@@ -245,17 +357,26 @@
                     Your security analysis activities will be displayed
                     here once you begin scanning.
                 </p>
+
             </div>
 
-        </section>
+        {% endif %}
+
+    </section>
 
 
-        <footer class="main-footer">
-            <p>© 2026 PhishGuard. Advanced Phishing Detection System.</p>
-            <p>Built for Cybersecurity Analysis and Threat Awareness.</p>
-        </footer>
+    <!-- FOOTER -->
+    <footer class="main-footer">
 
-    </main>
+        <p>© 2026 PhishGuard. Advanced Phishing Detection System.</p>
+
+        <p>Built for Cybersecurity Analysis and Threat Awareness.</p>
+
+    </footer>
+
+</main>
+
 
 </body>
+
 </html>

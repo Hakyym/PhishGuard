@@ -1,0 +1,450 @@
+import os
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from app import create_app
+from config import Config
+from app.database import (
+    get_recent_analyses,
+    get_analysis_by_id,
+    save_analysis
+)
+
+class TestPhishGuardRoutes(unittest.TestCase):
+
+    def setUp(self):
+
+        # Create a temporary database for testing.
+        self.temp_dir = tempfile.TemporaryDirectory()
+
+        self.database_path = os.path.join(
+            self.temp_dir.name,
+            "test_phishguard.db"
+        )
+
+        # Configure Flask to use the temporary database.
+        self.config_patcher = patch.object(
+            Config,
+            "DATABASE",
+            self.database_path
+        )
+
+        self.config_patcher.start()
+
+        # Create the Flask application.
+        self.app = create_app()
+
+        self.app.config["TESTING"] = True
+
+        # Create the test client.
+        self.client = self.app.test_client()
+
+    def tearDown(self):
+
+        self.config_patcher.stop()
+        self.temp_dir.cleanup()
+
+    def test_dashboard_route(self):
+
+        response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_health_route(self):
+
+        response = self.client.get("/health")
+
+        self.assertEqual(response.status_code, 200)
+
+        data = response.get_json()
+
+        self.assertEqual(data["application"], "PhishGuard")
+        self.assertEqual(data["status"], "operational")
+
+    def test_history_route(self):
+
+        response = self.client.get("/history")
+
+        self.assertEqual(response.status_code, 200)
+
+    @patch("app.routes.analyze_url")
+    def test_url_submission(self, mock_analyze_url):
+
+        mock_analyze_url.return_value = {
+            "valid": True,
+            "hostname": "example.com",
+            "risk_score": 10,
+            "risk_level": "Low",
+            "findings": []
+        }
+
+        response = self.client.post(
+            "/url-scanner",
+            data={"url": "https://example.com"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        mock_analyze_url.assert_called_once_with(
+            "https://example.com"
+        )
+
+    @patch("app.routes.analyze_url")
+    def test_url_analysis_is_saved_to_database(self, mock_analyze_url):
+
+        mock_analyze_url.return_value = {
+            "valid": True,
+            "hostname": "example.com",
+            "risk_score": 10,
+            "risk_level": "Low",
+            "findings": []
+        }
+
+        self.client.post(
+            "/url-scanner",
+            data={"url": "https://example.com"}
+        )
+
+        with self.app.app_context():
+            records = get_recent_analyses()
+
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["analysis_type"], "URL")
+        self.assertEqual(records[0]["target"], "https://example.com")
+        self.assertEqual(records[0]["risk_score"], 10)
+        self.assertEqual(records[0]["risk_level"], "Low")
+        self.assertEqual(records[0]["details"]["hostname"], "example.com")    
+       
+    @patch("app.routes.analyze_email")
+    def test_email_analysis_is_saved_to_database(self, mock_analyze_email):
+
+        mock_analyze_email.return_value = {
+            "sender": "support@example.com",
+            "sender_name": "Support",
+            "reply_to": None,
+            "subject": "Account update",
+            "risk_score": 10,
+            "risk_level": "Low",
+            "findings": [],
+            "embedded_urls": []
+        }
+
+        self.client.post(
+            "/email-analyzer",
+            data={
+                "sender": "support@example.com",
+                "subject": "Account update",
+                "body": "Your account information has been updated."
+            }
+        )
+
+        with self.app.app_context():
+            records = get_recent_analyses()
+
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["analysis_type"], "Email")
+        self.assertEqual(records[0]["target"], "support@example.com")
+        self.assertEqual(records[0]["risk_score"], 10)
+        self.assertEqual(records[0]["risk_level"], "Low")
+        self.assertEqual(records[0]["details"]["subject"], "Account update")
+        self.assertNotIn("body", records[0]["details"])
+
+    @patch("app.routes.analyze_website")
+    def test_website_analysis_is_saved_to_database(self, mock_analyze_website):
+
+        mock_analyze_website.return_value = {
+            "hostname": "example.com",
+            "title": "Example Domain",
+            "risk_score": 10,
+            "risk_level": "Low",
+            "findings": [],
+            "forms": 1,
+            "password_forms": 0,
+            "external_link_count": 3
+        }
+
+        self.client.post(
+            "/website-analyzer",
+            data={"url": "https://example.com"}
+        )
+
+        with self.app.app_context():
+            records = get_recent_analyses()
+
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["analysis_type"], "Website")
+        self.assertEqual(records[0]["target"], "https://example.com")
+        self.assertEqual(records[0]["risk_score"], 10)
+        self.assertEqual(records[0]["risk_level"], "Low")
+        self.assertEqual(records[0]["details"]["hostname"], "example.com")
+        self.assertEqual(records[0]["details"]["title"], "Example Domain")
+        self.assertEqual(records[0]["details"]["forms"], 1)
+        self.assertEqual(records[0]["details"]["password_forms"], 0)
+   
+    def test_history_filters_by_analysis_type(self):
+
+        with self.app.app_context():
+
+            save_analysis(
+                analysis_type="URL",
+                target="https://example.com",
+                risk_score=10,
+                risk_level="Low"
+            )
+
+            save_analysis(
+                analysis_type="Email",
+                target="support@example.com",
+                risk_score=65,
+                risk_level="High"
+            )
+
+            save_analysis(
+                analysis_type="Website",
+                target="https://testsite.com",
+                risk_score=40,
+                risk_level="Medium"
+            )
+
+        response = self.client.get("/history?type=Email")
+
+        self.assertEqual(response.status_code, 200)
+
+        page = response.get_data(as_text=True)
+
+        self.assertIn("support@example.com", page)
+        self.assertNotIn("https://example.com", page)
+        self.assertNotIn("https://testsite.com", page)
+
+    def test_history_filters_by_risk_level(self):
+
+        with self.app.app_context():
+
+            save_analysis(
+                analysis_type="URL",
+                target="https://safe-example.com",
+                risk_score=10,
+                risk_level="Low"
+            )
+
+            save_analysis(
+                analysis_type="Email",
+                target="support@example.com",
+                risk_score=65,
+                risk_level="High"
+            )
+
+            save_analysis(
+                analysis_type="Website",
+                target="https://suspicious-site.com",
+                risk_score=40,
+                risk_level="Medium"
+            )
+
+        response = self.client.get("/history?risk=High")
+
+        self.assertEqual(response.status_code, 200)
+
+        page = response.get_data(as_text=True)
+
+        self.assertIn("support@example.com", page)
+        self.assertNotIn("https://safe-example.com", page)
+        self.assertNotIn("https://suspicious-site.com", page)
+    
+    def test_history_search_by_target(self):
+
+        with self.app.app_context():
+
+            save_analysis(
+                analysis_type="URL",
+                target="https://example.com",
+                risk_score=10,
+                risk_level="Low"
+            )
+
+            save_analysis(
+                analysis_type="Email",
+                target="support@example.com",
+                risk_score=65,
+                risk_level="High"
+            )
+
+        response = self.client.get("/history?search=support")
+
+        self.assertEqual(response.status_code, 200)
+
+        page = response.get_data(as_text=True)
+
+        self.assertIn("support@example.com", page)
+        self.assertNotIn("https://example.com", page)
+    
+    def test_history_combined_filters(self):
+
+        with self.app.app_context():
+
+            save_analysis(
+                analysis_type="URL",
+                target="https://high-risk-url.com",
+                risk_score=70,
+                risk_level="High"
+            )
+
+            save_analysis(
+                analysis_type="Email",
+                target="fraud@example.com",
+                risk_score=75,
+                risk_level="High"
+            )
+
+            save_analysis(
+                analysis_type="URL",
+                target="https://safe-example.com",
+                risk_score=10,
+                risk_level="Low"
+            )
+
+        response = self.client.get("/history?type=URL&risk=High")
+
+        self.assertEqual(response.status_code, 200)
+
+        page = response.get_data(as_text=True)
+
+        self.assertIn("https://high-risk-url.com", page)
+        self.assertNotIn("fraud@example.com", page)
+        self.assertNotIn("https://safe-example.com", page)
+    
+    @patch("app.routes.analyze_email")
+    def test_email_submission(self, mock_analyze_email):
+
+        mock_analyze_email.return_value = {
+            "sender": "support@example.com",
+            "sender_name": "Support",
+            "reply_to": None,
+            "subject": "Account update",
+            "risk_score": 10,
+            "risk_level": "Low",
+            "findings": [],
+            "embedded_urls": []
+        }
+
+        response = self.client.post(
+            "/email-analyzer",
+            data={
+                "sender": "support@example.com",
+                "subject": "Account update",
+                "body": "Your account information has been updated."
+            }
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        mock_analyze_email.assert_called_once()
+
+    @patch("app.routes.analyze_website")
+    def test_website_submission(self, mock_analyze_website):
+
+        mock_analyze_website.return_value = {
+            "hostname": "example.com",
+            "title": "Example Domain",
+            "risk_score": 0,
+            "risk_level": "Low",
+            "findings": [],
+            "forms": 0,
+            "password_forms": 0,
+            "external_link_count": 0
+        }
+
+        response = self.client.post(
+            "/website-analyzer",
+            data={"url": "https://example.com"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        mock_analyze_website.assert_called_once_with(
+            "https://example.com"
+        )
+
+    def test_get_analysis_by_id(self):
+        """Verify that an analysis can be retrieved using its ID."""
+
+        with self.app.app_context():
+
+            analysis_id = save_analysis(
+                analysis_type="URL",
+                target="https://example.com",
+                risk_score=10,
+                risk_level="Low",
+                findings=["No major threats detected"],
+                details={"hostname": "example.com"}
+            )
+
+            analysis = get_analysis_by_id(analysis_id)
+
+            self.assertIsNotNone(analysis)
+            self.assertEqual(analysis["id"], analysis_id)
+            self.assertEqual(analysis["analysis_type"], "URL")
+            self.assertEqual(analysis["target"], "https://example.com")
+            self.assertEqual(analysis["risk_score"], 10)
+            self.assertEqual(analysis["risk_level"], "Low")
+            self.assertEqual(
+                analysis["findings"],
+                ["No major threats detected"]
+            )
+            self.assertEqual(
+                analysis["details"]["hostname"],
+                "example.com"
+            )
+    def test_get_nonexistent_analysis_by_id(self):
+        """Verify that a nonexistent analysis ID returns None."""
+
+        with self.app.app_context():
+
+            analysis = get_analysis_by_id(999999)
+
+            self.assertIsNone(analysis)
+    
+    def test_recent_analyses_respects_limit(self):
+        """Verify that recent analysis retrieval respects its limit."""
+
+        with self.app.app_context():
+
+            save_analysis(
+                "URL", "https://example1.com", 10, "Low"
+            )
+
+            save_analysis(
+                "URL", "https://example2.com", 20, "Low"
+            )
+
+            save_analysis(
+                "URL", "https://example3.com", 30, "Medium"
+            )
+
+            analyses = get_recent_analyses(limit=2)
+
+            self.assertEqual(len(analyses), 2)
+    
+    def test_analysis_persists_after_reconnecting(self):
+        """Verify that records remain available after reconnecting."""
+
+        with self.app.app_context():
+
+            analysis_id = save_analysis(
+                analysis_type="URL",
+                target="https://persistent-example.com",
+                risk_score=15,
+                risk_level="Low"
+            )
+
+            analysis = get_analysis_by_id(analysis_id)
+
+            self.assertIsNotNone(analysis)
+            self.assertEqual(
+                analysis["target"],
+                "https://persistent-example.com"
+            )
+            
+if __name__ == "__main__":
+    unittest.main()

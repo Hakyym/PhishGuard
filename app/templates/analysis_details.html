@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Analysis Details | PhishGuard</title>
+
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='css/style.css') }}"
+    >
+
+    <link
+        rel="stylesheet"
+        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"
+    >
+</head>
+
+<body>
+
+    <main class="history-container">
+
+        <!-- Page Header -->
+        <header class="history-intro">
+            <h2>Analysis Details</h2>
+            <p>Detailed security assessment report.</p>
+        </header>
+
+        <section class="history-panel">
+
+            <!-- Assessment Heading and Actions -->
+            <div class="history-heading">
+
+                <div>
+                    <h3>Assessment #{{ analysis.id }}</h3>
+                    <p>{{ analysis.created_at }}</p>
+                </div>
+
+                <div class="detail-actions">
+
+                    <!-- PDF Export Button -->
+                    <a
+                        href="{{ url_for('main.export_analysis_report', analysis_id=analysis.id) }}"
+                        class="export-button"
+                    >
+                        <i class="fas fa-file-pdf"></i>
+                        Export PDF
+                    </a>
+
+                    <!-- Back to History Button -->
+                    <a
+                        href="{{ url_for('main.analysis_history') }}"
+                        class="reset-button"
+                    >
+                        <i class="fas fa-arrow-left"></i>
+                        Back to History
+                    </a>
+
+                </div>
+
+            </div>
+
+            <!-- Assessment Overview -->
+            <div class="details-grid">
+
+                <div class="detail-card">
+                    <h4>Analysis Type</h4>
+                    <p>{{ analysis.analysis_type }}</p>
+                </div>
+
+                <div class="detail-card">
+                    <h4>Target</h4>
+                    <p>{{ analysis.target }}</p>
+                </div>
+
+                <div class="detail-card">
+                    <h4>Risk Score</h4>
+                    <p>{{ analysis.risk_score }} / 100</p>
+                </div>
+
+                <div class="detail-card">
+                    <h4>Risk Classification</h4>
+                    <p>{{ analysis.risk_level }}</p>
+                </div>
+
+            </div>
+
+            <!-- Security Findings -->
+            <div class="details-section">
+
+                <h3>Security Findings</h3>
+
+                {% if analysis.findings %}
+
+                    <ul class="findings-list">
+
+                        {% for finding in analysis.findings %}
+
+                            <li>
+                                <i class="fas fa-exclamation-circle"></i>
+                                {{ finding }}
+                            </li>
+
+                        {% endfor %}
+
+                    </ul>
+
+                {% else %}
+
+                    <p>No security findings were recorded.</p>
+
+                {% endif %}
+
+            </div>
+
+            <!-- Additional Assessment Information -->
+            <div class="details-section">
+
+                <h3>Additional Assessment Information</h3>
+
+                {% if analysis.details %}
+
+                    <div class="metadata-list">
+
+                        {% for key, value in analysis.details.items() %}
+
+                            <div class="metadata-item">
+
+                                <strong>
+                                    {{ key|replace('_', ' ')|title }}
+                                </strong>
+
+                                <span>
+
+                                    {% if value is none or value == "" %}
+
+                                        Not provided
+
+                                    {% elif key == "embedded_urls" and not value %}
+
+                                        None detected
+
+                                    {% elif value is iterable and value is not string and value is not mapping %}
+
+                                        {{ value|join(', ') if value else 'None detected' }}
+
+                                    {% else %}
+
+                                        {{ value }}
+
+                                    {% endif %}
+
+                                </span>
+
+                            </div>
+
+                        {% endfor %}
+
+                    </div>
+
+                {% else %}
+
+                    <p>No additional information is available.</p>
+
+                {% endif %}
+
+            </div>
+
+        </section>
+
+    </main>
+
+</body>
+</html>

@@ -26,3 +26,11 @@ Thumbs.db
 
 # Generated reports
 reports/*.pdf
+# SQLite database and local instance files
+instance/
+*.db
+*.sqlite
+*.sqlite3
+# Local application database
+instance/
+*.db

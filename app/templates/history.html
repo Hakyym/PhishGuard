@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Analysis History | PhishGuard</title>
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+
+    <aside class="sidebar">
+
+        <div class="brand">
+            <div class="brand-icon">
+                <i class="fas fa-shield-halved"></i>
+            </div>
+
+            <h2>Phish<span>Guard</span></h2>
+        </div>
+
+        <div class="nav-label">MAIN MENU</div>
+
+        <nav>
+            <a href="/" class="nav-item">
+                <i class="fas fa-chart-line"></i>
+                <span>Dashboard</span>
+            </a>
+
+            <a href="/url-scanner" class="nav-item">
+                <i class="fas fa-link"></i>
+                <span>URL Scanner</span>
+            </a>
+
+            <a href="/email-analyzer" class="nav-item">
+                <i class="fas fa-envelope"></i>
+                <span>Email Analyzer</span>
+            </a>
+
+            <a href="/website-analyzer" class="nav-item">
+                <i class="fas fa-globe"></i>
+                <span>Website Analyzer</span>
+            </a>
+
+            <a href="{{ url_for('main.analysis_history') }}" class="nav-item active">
+                <i class="fas fa-clock-rotate-left"></i>
+                <span>Analysis History</span>
+            </a>
+        </nav>
+
+        <div class="sidebar-bottom">
+
+            <div class="protection-status">
+                <div class="status-icon">
+                    <i class="fas fa-shield-check"></i>
+                </div>
+
+                <div>
+                    <strong>Protection Active</strong>
+                    <small>Analysis history available</small>
+                </div>
+
+                <span class="status-dot"></span>
+            </div>
+
+            <div class="sidebar-footer">
+                PHISHGUARD SECURITY PLATFORM
+                <br>
+                Version 1.0.0
+            </div>
+
+        </div>
+
+    </aside>
+
+
+    <main class="main-content">
+
+        <header class="topbar">
+
+            <div>
+                <p class="breadcrumb">Security Platform / Intelligence Records</p>
+                <h1>Analysis History</h1>
+            </div>
+
+            <div class="system-status">
+                <span class="online-dot"></span>
+                Database Connected
+            </div>
+
+        </header>
+
+
+        <section class="history-intro">
+
+            <div class="tool-icon purple">
+                <i class="fas fa-database"></i>
+            </div>
+
+            <h2>Security Analysis Records</h2>
+
+            <p>
+                Review previously completed URL, email and website
+                security assessments recorded by PhishGuard.
+            </p>
+
+        </section>
+
+
+        <section class="history-panel">
+
+            <div class="history-heading">
+
+                <div>
+                    <h3>Recent Assessments</h3>
+                    <p>{{ analyses|length }} records displayed</p>
+                </div>
+
+            </div>
+
+
+            <!-- Search and Filter Form -->
+
+            <form method="GET"
+                  action="{{ url_for('main.analysis_history') }}"
+                  class="history-filters">
+
+                <div class="filter-group search-group">
+
+                    <label for="search">Search Target</label>
+
+                    <input
+                        type="text"
+                        id="search"
+                        name="search"
+                        placeholder="Enter URL, email or website..."
+                        value="{{ search_term }}"
+                    >
+
+                </div>
+
+
+                <div class="filter-group">
+
+                    <label for="type">Analysis Type</label>
+
+                    <select name="type" id="type">
+
+                        <option value="">All Types</option>
+
+                        <option value="URL" {% if selected_type == 'URL' %}selected{% endif %}>
+                            URL
+                        </option>
+
+                        <option value="Email" {% if selected_type == 'Email' %}selected{% endif %}>
+                            Email
+                        </option>
+
+                        <option value="Website" {% if selected_type == 'Website' %}selected{% endif %}>
+                            Website
+                        </option>
+
+                    </select>
+
+                </div>
+
+
+                <div class="filter-group">
+
+                    <label for="risk">Risk Classification</label>
+
+                    <select name="risk" id="risk">
+
+                        <option value="">All Risk Levels</option>
+
+                        <option value="Low" {% if selected_risk == 'Low' %}selected{% endif %}>
+                            Low
+                        </option>
+
+                        <option value="Medium" {% if selected_risk == 'Medium' %}selected{% endif %}>
+                            Medium
+                        </option>
+
+                        <option value="High" {% if selected_risk == 'High' %}selected{% endif %}>
+                            High
+                        </option>
+
+                    </select>
+
+                </div>
+
+
+                <div class="filter-actions">
+
+                    <button type="submit" class="filter-button">
+                        <i class="fas fa-search"></i>
+                        Search
+                    </button>
+
+                    <a href="{{ url_for('main.analysis_history') }}"
+                       class="reset-button">
+                        Reset
+                    </a>
+
+                </div>
+
+            </form>
+
+
+            <!-- Analysis Records Table -->
+
+            {% if analyses %}
+
+                <div class="table-wrapper">
+
+                    <table class="history-table">
+
+                        <thead>
+
+                            <tr>
+                                <th>ID</th>
+                                <th>TYPE</th>
+                                <th>TARGET</th>
+                                <th>RISK SCORE</th>
+                                <th>CLASSIFICATION</th>
+                                <th>DATE</th>
+                            </tr>
+
+                        </thead>
+
+
+                        <tbody>
+
+                            {% for item in analyses %}
+
+                                <tr>
+
+                                    <td>#{{ item.id }}</td>
+
+                                    <td>
+                                        <span class="analysis-type">
+                                            {{ item.analysis_type }}
+                                        </span>
+                                    </td>
+
+                                    <td class="history-target">
+
+                                        <a
+                                            href="{{ url_for('main.analysis_details', analysis_id=item.id) }}"
+                                            class="history-target-link"
+                                        >
+                                            {{ item.target }}
+                                        </a>
+
+                                    </td>
+
+                                    <td>
+                                        <strong>{{ item.risk_score }}/100</strong>
+                                    </td>
+
+                                    <td>
+                                        <span class="history-risk {{ item.risk_level|lower }}">
+                                            {{ item.risk_level }}
+                                        </span>
+                                    </td>
+
+                                    <td>{{ item.created_at }}</td>
+
+                                </tr>
+
+                            {% endfor %}
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+
+            {% else %}
+
+                <!-- Empty State -->
+
+                <div class="history-empty">
+
+                    <i class="fas fa-folder-open"></i>
+
+                    <h3>No Analysis Records Found</h3>
+
+                    <p>
+                        No records match your search or filter criteria.
+                        Try adjusting your filters or resetting the search.
+                    </p>
+
+                </div>
+
+            {% endif %}
+
+        </section>
+
+
+        <footer class="main-footer">
+
+            <p>
+                © 2026 PhishGuard. Advanced Phishing Detection System.
+            </p>
+
+            <p>
+                Persistent Analysis History
+            </p>
+
+        </footer>
+
+    </main>
+
+</body>
+
+</html>
