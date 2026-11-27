@@ -610,5 +610,112 @@ class TestPhishGuardRoutes(unittest.TestCase):
                     self.assertEqual(analysis["risk_score"], score)
                     self.assertEqual(analysis["risk_level"], level)
 
+    def test_invalid_analysis_types_are_rejected(self):
+        """Verify that unsupported analysis types cannot be saved."""
+
+        invalid_types = [
+            "",
+            "Unknown",
+            "URLS",
+            "url",
+            "EMAIL",
+            None,
+            123
+        ]
+
+        with self.app.app_context():
+
+            for analysis_type in invalid_types:
+
+                with self.subTest(analysis_type=analysis_type):
+
+                    with self.assertRaises(ValueError):
+                        save_analysis(
+                            analysis_type=analysis_type,
+                            target="https://example.com",
+                            risk_score=10,
+                            risk_level="Low"
+                        )
+
+    def test_valid_analysis_types_are_accepted(self):
+        """Verify that all supported analysis types can be saved."""
+
+        valid_types = ["URL", "Email", "Website"]
+
+        with self.app.app_context():
+
+            for analysis_type in valid_types:
+
+                with self.subTest(analysis_type=analysis_type):
+
+                    analysis_id = save_analysis(
+                        analysis_type=analysis_type,
+                        target="https://example.com",
+                        risk_score=10,
+                        risk_level="Low"
+                    )
+
+                    analysis = get_analysis_by_id(analysis_id)
+
+                    self.assertEqual(
+                        analysis["analysis_type"],
+                        analysis_type
+                    )
+
+    def test_invalid_analysis_targets_are_rejected(self):
+        """Verify that empty or invalid analysis targets are rejected."""
+
+        invalid_targets = [
+            "",
+            "   ",
+            "\t",
+            None,
+            12345,
+            False
+        ]
+
+        with self.app.app_context():
+
+            for target in invalid_targets:
+
+                with self.subTest(target=target):
+
+                    with self.assertRaises(ValueError):
+                        save_analysis(
+                            analysis_type="URL",
+                            target=target,
+                            risk_score=10,
+                            risk_level="Low"
+                        )
+
+    def test_valid_analysis_targets_are_accepted(self):
+        """Verify valid targets are saved correctly."""
+
+        valid_targets = [
+            "https://example.com",
+            "user@example.com",
+            "  https://example.com  "
+        ]
+
+        with self.app.app_context():
+
+            for target in valid_targets:
+
+                with self.subTest(target=target):
+
+                    analysis_id = save_analysis(
+                        analysis_type="URL",
+                        target=target,
+                        risk_score=10,
+                        risk_level="Low"
+                    )
+
+                    analysis = get_analysis_by_id(analysis_id)
+
+                    self.assertEqual(
+                        analysis["target"],
+                        target.strip()
+                    )   
+                                     
 if __name__ == "__main__":
     unittest.main()

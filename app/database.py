@@ -75,7 +75,9 @@ def save_analysis(
         or not isinstance(risk_score, int)
         or not 0 <= risk_score <= 100
     ):
-        raise ValueError("Risk score must be an integer between 0 and 100.")
+        raise ValueError(
+            "Risk score must be an integer between 0 and 100."
+        )
 
     # Validate risk level against risk score.
     expected_risk_level = (
@@ -88,6 +90,25 @@ def save_analysis(
         raise ValueError(
             f"Risk level must be '{expected_risk_level}' "
             f"for a risk score of {risk_score}."
+        )
+    
+    # Validate analysis target.
+    if not isinstance(target, str) or not target.strip():
+        raise ValueError(
+            "Analysis target must be a non-empty string."
+        )
+
+    target = target.strip()
+    
+    # Validate analysis type.
+    allowed_analysis_types = {"URL", "Email", "Website"}
+
+    if (
+        not isinstance(analysis_type, str)
+        or analysis_type not in allowed_analysis_types
+    ):
+        raise ValueError(
+            "Analysis type must be URL, Email, or Website."
         )
 
     # Save validated analysis.
@@ -119,6 +140,7 @@ def save_analysis(
 
     finally:
         connection.close()
+
 
 def get_recent_analyses(limit=20):
     """Retrieve the most recent analysis records."""
