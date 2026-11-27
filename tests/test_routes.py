@@ -498,5 +498,61 @@ class TestPhishGuardRoutes(unittest.TestCase):
             self.assertEqual(searched[0]["findings"], [])
             self.assertEqual(searched[0]["details"], {})
 
+    def test_database_handles_missing_analysis_data(self):
+        """Verify default values for missing findings and details."""
+
+        with self.app.app_context():
+
+            analysis_id = save_analysis(
+                analysis_type="URL",
+                target="https://example.com",
+                risk_score=10,
+                risk_level="Low"
+            )
+
+            analysis = get_analysis_by_id(analysis_id)
+
+            self.assertEqual(analysis["findings"], [])
+            self.assertEqual(analysis["details"], {})
+    
+    def test_invalid_risk_scores_are_rejected(self):
+        """Verify that invalid risk scores cannot be saved."""
+
+        invalid_scores = [-1, 101, 10.5, "50", True, False]
+
+        with self.app.app_context():
+
+            for score in invalid_scores:
+
+                with self.subTest(score=score):
+
+                    with self.assertRaises(ValueError):
+                        save_analysis(
+                            analysis_type="URL",
+                            target="https://example.com",
+                            risk_score=score,
+                            risk_level="Low"
+                        )
+    
+    def test_valid_boundary_risk_scores_are_accepted(self):
+        """Verify that risk scores of 0 and 100 are accepted."""
+
+        with self.app.app_context():
+
+            for score in [0, 100]:
+
+                with self.subTest(score=score):
+
+                    analysis_id = save_analysis(
+                        analysis_type="URL",
+                        target="https://example.com",
+                        risk_score=score,
+                        risk_level="Low" if score == 0 else "High"
+                    )
+
+                    analysis = get_analysis_by_id(analysis_id)
+
+                    self.assertEqual(analysis["risk_score"], score)                    
+
 if __name__ == "__main__":
     unittest.main()

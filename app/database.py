@@ -68,7 +68,13 @@ def save_analysis(
     details=None
 ):
     """Save an analysis result to the database."""
-
+    
+    if (
+        isinstance(risk_score, bool)
+        or not isinstance(risk_score, int)
+        or not 0 <= risk_score <= 100
+    ):
+        raise ValueError("Risk score must be an integer between 0 and 100.")
     connection = get_db_connection()
 
     try:
