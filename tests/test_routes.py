@@ -554,5 +554,61 @@ class TestPhishGuardRoutes(unittest.TestCase):
 
                     self.assertEqual(analysis["risk_score"], score)                    
 
+    def test_inconsistent_risk_levels_are_rejected(self):
+        """Verify that risk levels must match their risk scores."""
+
+        invalid_cases = [
+            (15, "Medium"),
+            (15, "High"),
+            (45, "Low"),
+            (45, "High"),
+            (85, "Low"),
+            (85, "Medium")
+        ]
+
+        with self.app.app_context():
+
+            for score, level in invalid_cases:
+
+                with self.subTest(score=score, level=level):
+
+                    with self.assertRaises(ValueError):
+                        save_analysis(
+                            analysis_type="URL",
+                            target="https://example.com",
+                            risk_score=score,
+                            risk_level=level
+                        )
+
+    def test_valid_risk_levels_are_accepted(self):
+        """Verify that valid risk scores match their classifications."""
+
+        valid_cases = [
+            (0, "Low"),
+            (29, "Low"),
+            (30, "Medium"),
+            (59, "Medium"),
+            (60, "High"),
+            (100, "High")
+        ]
+
+        with self.app.app_context():
+
+            for score, level in valid_cases:
+
+                with self.subTest(score=score, level=level):
+
+                    analysis_id = save_analysis(
+                        analysis_type="URL",
+                        target="https://example.com",
+                        risk_score=score,
+                        risk_level=level
+                    )
+
+                    analysis = get_analysis_by_id(analysis_id)
+
+                    self.assertEqual(analysis["risk_score"], score)
+                    self.assertEqual(analysis["risk_level"], level)
+
 if __name__ == "__main__":
     unittest.main()

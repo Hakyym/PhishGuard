@@ -68,13 +68,29 @@ def save_analysis(
     details=None
 ):
     """Save an analysis result to the database."""
-    
+
+    # Validate risk score.
     if (
         isinstance(risk_score, bool)
         or not isinstance(risk_score, int)
         or not 0 <= risk_score <= 100
     ):
         raise ValueError("Risk score must be an integer between 0 and 100.")
+
+    # Validate risk level against risk score.
+    expected_risk_level = (
+        "Low" if risk_score < 30
+        else "Medium" if risk_score < 60
+        else "High"
+    )
+
+    if risk_level != expected_risk_level:
+        raise ValueError(
+            f"Risk level must be '{expected_risk_level}' "
+            f"for a risk score of {risk_score}."
+        )
+
+    # Save validated analysis.
     connection = get_db_connection()
 
     try:
@@ -103,7 +119,6 @@ def save_analysis(
 
     finally:
         connection.close()
-
 
 def get_recent_analyses(limit=20):
     """Retrieve the most recent analysis records."""
