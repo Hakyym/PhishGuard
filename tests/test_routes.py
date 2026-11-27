@@ -716,6 +716,48 @@ class TestPhishGuardRoutes(unittest.TestCase):
                         analysis["target"],
                         target.strip()
                     )   
-                                     
+
+    def test_invalid_findings_data_is_rejected(self):
+        invalid_values = [
+            "suspicious activity",
+            {"finding": "Invalid structure"},
+            123,
+            True
+        ]
+
+        with self.app.app_context():
+            for findings in invalid_values:
+                with self.subTest(findings=findings):
+                    with self.assertRaises(ValueError):
+                        save_analysis(
+                            analysis_type="URL",
+                            target="https://example.com",
+                            risk_score=10,
+                            risk_level="Low",
+                            findings=findings,
+                            details={}
+                        )
+
+    def test_invalid_details_data_is_rejected(self):
+        invalid_values = [
+            "website metadata",
+            ["title", "Example"],
+            123,
+            True
+        ]
+
+        with self.app.app_context():
+            for details in invalid_values:
+                with self.subTest(details=details):
+                    with self.assertRaises(ValueError):
+                        save_analysis(
+                            analysis_type="URL",
+                            target="https://example.com",
+                            risk_score=10,
+                            risk_level="Low",
+                            findings=[],
+                            details=details
+                        )
+                                                         
 if __name__ == "__main__":
     unittest.main()

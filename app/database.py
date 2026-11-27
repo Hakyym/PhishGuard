@@ -99,7 +99,15 @@ def save_analysis(
         )
 
     target = target.strip()
-    
+
+    # Validate findings.
+    if findings is not None and not isinstance(findings, list):
+        raise ValueError("Findings must be a list.")
+
+    # Validate details.
+    if details is not None and not isinstance(details, dict):
+        raise ValueError("Details must be a dictionary.")
+
     # Validate analysis type.
     allowed_analysis_types = {"URL", "Email", "Website"}
 
