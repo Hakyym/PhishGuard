@@ -1,5 +1,6 @@
 import os
 import tempfile
+import sqlite3
 import unittest
 from unittest.mock import patch
 
@@ -758,6 +759,36 @@ class TestPhishGuardRoutes(unittest.TestCase):
                             findings=[],
                             details=details
                         )
-                                                         
+
+    def test_database_constraints_reject_invalid_records(self):
+        invalid_records = [
+            ("Unknown", "example.com", 10, "Low"),
+            ("URL", "example.com", -1, "Low"),
+            ("URL", "example.com", 101, "High"),
+            ("URL", "example.com", 10, "High"),
+            ("URL", "   ", 10, "Low"),
+            ("URL", "example.com", 10.5, "Low"),
+        ]
+
+        with self.app.app_context():
+            connection = get_db_connection()
+
+        try:
+                for record in invalid_records:
+                    with self.subTest(record=record):
+                        with self.assertRaises(sqlite3.IntegrityError):
+                            connection.execute("""
+                                INSERT INTO analyses (
+                                    analysis_type,
+                                    target,
+                                    risk_score,
+                                    risk_level
+                            )
+                            VALUES (?, ?, ?, ?)
+                        """, record)
+
+        finally:
+            connection.close()
+
 if __name__ == "__main__":
     unittest.main()

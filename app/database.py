@@ -28,36 +28,155 @@ def get_db_connection():
 
 
 def init_db(app):
-    """Create the database and analysis history table."""
+    """Create the database and migrate its schema safely."""
 
     with app.app_context():
 
         connection = get_db_connection()
 
         try:
-            connection.execute("""
-                CREATE TABLE IF NOT EXISTS analyses (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    analysis_type TEXT NOT NULL,
-                    target TEXT NOT NULL,
-                    risk_score INTEGER NOT NULL,
-                    risk_level TEXT NOT NULL,
-                    findings TEXT,
-                    details TEXT,
-                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                )
-            """)
+            # Begin an explicit transaction.
+            connection.execute("BEGIN IMMEDIATE")
 
+            # Check whether the analyses table already exists.
+            table_exists = connection.execute("""
+                SELECT name
+                FROM sqlite_master
+                WHERE type = 'table'
+                AND name = 'analyses'
+            """).fetchone()
+
+            if not table_exists:
+
+                # Create a new table with database-level constraints.
+                connection.execute("""
+                    CREATE TABLE analyses (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+                        analysis_type TEXT NOT NULL
+                            CHECK (
+                                analysis_type IN ('URL', 'Email', 'Website')
+                            ),
+
+                        target TEXT NOT NULL
+                            CHECK (LENGTH(TRIM(target)) > 0),
+
+                        risk_score INTEGER NOT NULL
+                            CHECK (
+                                typeof(risk_score) = 'integer'
+                                AND risk_score BETWEEN 0 AND 100
+                            ),
+
+                        risk_level TEXT NOT NULL
+                            CHECK (
+                                risk_level = CASE
+                                    WHEN risk_score < 30 THEN 'Low'
+                                    WHEN risk_score < 60 THEN 'Medium'
+                                    ELSE 'High'
+                                END
+                            ),
+
+                        findings TEXT,
+                        details TEXT,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                    )
+                """)
+
+            else:
+
+                # Check the current database schema version.
+                schema_version = connection.execute(
+                    "PRAGMA user_version"
+                ).fetchone()[0]
+
+                if schema_version < 1:
+
+                    # Create a replacement table.
+                    connection.execute("""
+                        CREATE TABLE analyses_new (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+                            analysis_type TEXT NOT NULL
+                                CHECK (
+                                    analysis_type IN (
+                                        'URL', 'Email', 'Website'
+                                    )
+                                ),
+
+                            target TEXT NOT NULL
+                                CHECK (LENGTH(TRIM(target)) > 0),
+
+                            risk_score INTEGER NOT NULL
+                                CHECK (
+                                    typeof(risk_score) = 'integer'
+                                    AND risk_score BETWEEN 0 AND 100
+                                ),
+
+                            risk_level TEXT NOT NULL
+                                CHECK (
+                                    risk_level = CASE
+                                        WHEN risk_score < 30 THEN 'Low'
+                                        WHEN risk_score < 60 THEN 'Medium'
+                                        ELSE 'High'
+                                    END
+                                ),
+
+                            findings TEXT,
+                            details TEXT,
+                            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                        )
+                    """)
+
+                    # Copy all existing records.
+                    connection.execute("""
+                        INSERT INTO analyses_new (
+                            id,
+                            analysis_type,
+                            target,
+                            risk_score,
+                            risk_level,
+                            findings,
+                            details,
+                            created_at
+                        )
+                        SELECT
+                            id,
+                            analysis_type,
+                            target,
+                            risk_score,
+                            risk_level,
+                            findings,
+                            details,
+                            created_at
+                        FROM analyses
+                    """)
+
+                    # Replace the old table.
+                    connection.execute("DROP TABLE analyses")
+
+                    connection.execute("""
+                        ALTER TABLE analyses_new
+                        RENAME TO analyses
+                    """)
+
+            # Record the current schema version.
+            connection.execute("PRAGMA user_version = 1")
+
+            # Recreate the existing index.
             connection.execute("""
                 CREATE INDEX IF NOT EXISTS idx_analyses_created_at
                 ON analyses(created_at)
             """)
 
+            # Commit the migration.
             connection.commit()
+
+        except Exception:
+            connection.rollback()
+            raise
 
         finally:
             connection.close()
-
 
 def save_analysis(
     analysis_type,
