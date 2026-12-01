@@ -3,7 +3,6 @@ import re
 from urllib.parse import urlparse
 
 
-# Known URL shortening services
 SHORTENERS = {
     "bit.ly",
     "tinyurl.com",
@@ -14,7 +13,6 @@ SHORTENERS = {
     "ow.ly",
 }
 
-# Examples of TLDs that may warrant additional scrutiny
 SUSPICIOUS_TLDS = {
     ".top",
     ".xyz",
@@ -25,52 +23,99 @@ SUSPICIOUS_TLDS = {
 }
 
 
+def _invalid_result(url, reason):
+    return {
+        "url": url,
+        "valid": False,
+        "risk_score": 0,
+        "risk_level": "Invalid",
+        "findings": [reason],
+    }
+
+
 def analyze_url(url):
     """
     Analyse a URL for common phishing indicators.
 
-    This function performs offline analysis only.
-    It does not visit or connect to the submitted website.
+    This function performs offline analysis only. It does not visit
+    or connect to the submitted website.
     """
 
     if not isinstance(url, str) or not url.strip():
-        return {
-            "url": url,
-            "valid": False,
-            "risk_score": 0,
-            "risk_level": "Invalid",
-            "findings": ["No valid URL was supplied."],
-        }
+        return _invalid_result(url, "No valid URL was supplied.")
 
     url = url.strip()
 
-    # Add a scheme when the user supplies only a domain or URL path.
     if not re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", url):
         url = "https://" + url
 
-    parsed = urlparse(url)
+    try:
+        parsed = urlparse(url)
+        scheme = parsed.scheme.lower()
+        hostname = parsed.hostname
+    except ValueError:
+        return _invalid_result(url, "The URL contains malformed authority information.")
 
-    if parsed.scheme.lower() not in {"http", "https"}:
-        return {
-            "url": url,
-            "valid": False,
-            "risk_score": 0,
-            "risk_level": "Invalid",
-            "findings": ["Unsupported URL scheme."],
-        }
-
-    hostname = parsed.hostname
+    if scheme not in {"http", "https"}:
+        return _invalid_result(url, "Unsupported URL scheme.")
 
     if not hostname:
-        return {
-            "url": url,
-            "valid": False,
-            "risk_score": 0,
-            "risk_level": "Invalid",
-            "findings": ["The URL does not contain a valid hostname."],
-        }
+        return _invalid_result(url, "The URL does not contain a valid hostname.")
+
+    # Reject whitespace/control characters in the authority. Spaces in a
+    # path or query are left to Requests to quote during HTTP preparation.
+    if any(character.isspace() or ord(character) < 32 for character in parsed.netloc):
+        return _invalid_result(url, "The URL hostname contains invalid whitespace.")
+
+    if "\\" in parsed.netloc:
+        return _invalid_result(url, "The URL contains an invalid backslash in its authority.")
 
     hostname = hostname.lower().rstrip(".")
+
+    if not hostname:
+        return _invalid_result(url, "The URL does not contain a valid hostname.")
+
+    # Validate the port now, rather than allowing malformed ports to pass
+    # URL validation and fail later during a network request.
+    invalid_port = False
+    try:
+        port = parsed.port
+    except ValueError:
+        # Preserve the detector's established scoring behaviour for an
+        # invalid port while ensuring the issue is explicitly reported.
+        port = None
+        invalid_port = True
+
+    # Validate IP literals and internationalized/domain hostnames.
+    try:
+        ipaddress.ip_address(hostname)
+        is_ip_address = True
+    except ValueError:
+        is_ip_address = False
+
+        try:
+            ascii_hostname = hostname.encode("idna").decode("ascii").lower()
+        except UnicodeError:
+            return _invalid_result(url, "The URL contains an invalid hostname.")
+
+        if len(ascii_hostname) > 253:
+            return _invalid_result(url, "The URL hostname is too long.")
+
+        labels = ascii_hostname.split(".")
+        if any(
+            not label
+            or len(label) > 63
+            or label.startswith("-")
+            or label.endswith("-")
+            or not re.fullmatch(r"[a-z0-9-]+", label)
+            for label in labels
+        ):
+            return _invalid_result(url, "The URL contains an invalid hostname.")
+
+        hostname_for_checks = ascii_hostname
+    else:
+        hostname_for_checks = hostname
+
     findings = []
     risk_score = 0
 
@@ -79,45 +124,33 @@ def analyze_url(url):
         findings.append(description)
         risk_score += points
 
-    # 1. Check whether HTTPS is missing.
-    if parsed.scheme.lower() == "http":
+    if scheme == "http":
         add_finding(
             "The URL uses HTTP instead of encrypted HTTPS.",
-            10
+            10,
         )
 
-    # 2. Check whether the hostname is an IP address.
-    try:
-        ipaddress.ip_address(hostname)
+    if is_ip_address:
         add_finding(
             "The URL uses an IP address instead of a domain name.",
-            20
+            20,
         )
-    except ValueError:
-        pass
 
-    # 3. Check for an @ symbol in the URL.
     if "@" in url:
         add_finding(
             "The URL contains an @ symbol, which can disguise its destination.",
-            20
+            20,
         )
 
-    # 4. Check for unusually long URLs.
     if len(url) > 100:
-        add_finding(
-            "The URL is unusually long.",
-            10
-        )
+        add_finding("The URL is unusually long.", 10)
 
-    # 5. Check for excessive subdomains.
-    if hostname.count(".") >= 4:
+    if not is_ip_address and hostname_for_checks.count(".") >= 4:
         add_finding(
             "The hostname contains an unusually large number of subdomains.",
-            15
+            15,
         )
 
-    # 6. Check for suspicious keywords.
     suspicious_keywords = [
         "login",
         "verify",
@@ -138,51 +171,41 @@ def analyze_url(url):
         add_finding(
             "The URL contains potentially deceptive keywords: "
             + ", ".join(matched_keywords),
-            10
+            10,
         )
 
-    # 7. Check for URL shortening services.
-    if hostname in SHORTENERS:
+    if hostname_for_checks in SHORTENERS:
         add_finding(
             "The URL uses a known URL shortening service.",
-            15
+            15,
         )
 
-    # 8. Check for punycode.
-    if "xn--" in hostname:
+    if "xn--" in hostname_for_checks:
         add_finding(
             "The hostname contains punycode, which can be used in "
             "internationalized domain homograph attacks.",
-            20
+            20,
         )
 
-    # 9. Check for suspicious top-level domains.
-    if any(hostname.endswith(tld) for tld in SUSPICIOUS_TLDS):
+    if any(hostname_for_checks.endswith(tld) for tld in SUSPICIOUS_TLDS):
         add_finding(
             "The domain uses a top-level domain that warrants additional scrutiny.",
-            10
+            10,
         )
 
-    # 10. Check for non-standard ports.
-    try:
-        port = parsed.port
-
-        if port and port not in {80, 443}:
-            add_finding(
-                f"The URL uses a non-standard port: {port}.",
-                10
-            )
-
-    except ValueError:
+    if invalid_port:
         add_finding(
             "The URL contains an invalid port specification.",
-            10
+            10,
+        )
+    elif port is not None and port not in {80, 443}:
+        add_finding(
+            f"The URL uses a non-standard port: {port}.",
+            10,
         )
 
-    # Keep the score within the 0–100 range.
     risk_score = min(risk_score, 100)
 
-    # Classify the URL.
     if risk_score >= 60:
         risk_level = "High"
     elif risk_score >= 30:

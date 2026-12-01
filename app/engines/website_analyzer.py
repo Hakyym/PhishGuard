@@ -10,10 +10,34 @@ from app.engines.secure_transport import PinnedIPAdapter
 
 
 USER_AGENT = "PhishGuard-WebsiteAnalyzer/1.0"
-
 TIMEOUT = 8
-
 MAX_RESPONSE_SIZE = 1_000_000
+
+
+def _risk_level_for_score(score):
+    """Return the risk label required by the database constraints."""
+
+    if score < 30:
+        return "Low"
+    if score < 60:
+        return "Medium"
+    return "High"
+
+
+def _build_result(url, valid, risk_score, findings, **extra):
+    """Build a result with a bounded score and a database-compatible label."""
+
+    score = max(0, min(int(risk_score), 100))
+
+    result = {
+        "url": url,
+        "valid": valid,
+        "risk_score": score,
+        "risk_level": _risk_level_for_score(score),
+        "findings": findings,
+    }
+    result.update(extra)
+    return result
 
 
 def get_public_ip_addresses(hostname):
@@ -21,16 +45,16 @@ def get_public_ip_addresses(hostname):
     Resolve a hostname and return its validated public IP addresses.
 
     Reject the hostname if any resolved address is not globally routable.
+    The website request later uses a pinned address to prevent a second
+    DNS lookup from changing the destination.
     """
+
+    if not isinstance(hostname, str) or not hostname:
+        return None
 
     try:
         ip = ipaddress.ip_address(hostname)
-
-        if not ip.is_global:
-            return None
-
-        return [str(ip)]
-
+        return [str(ip)] if ip.is_global else None
     except ValueError:
         pass
 
@@ -38,7 +62,7 @@ def get_public_ip_addresses(hostname):
         addresses = socket.getaddrinfo(
             hostname,
             None,
-            type=socket.SOCK_STREAM
+            type=socket.SOCK_STREAM,
         )
 
         if not addresses:
@@ -59,8 +83,32 @@ def get_public_ip_addresses(hostname):
 
         return validated_addresses or None
 
-    except (OSError, ValueError):
+    except (OSError, ValueError, IndexError):
         return None
+
+
+def _count_external_links(soup, base_url, hostname):
+    """Count HTTP(S) links whose host differs from the analyzed host."""
+
+    external_links = []
+    normalized_hostname = hostname.casefold().rstrip(".")
+
+    for link in soup.find_all("a", href=True):
+        try:
+            destination = urljoin(base_url, link["href"])
+            parsed_destination = urlparse(destination)
+            destination_host = parsed_destination.hostname
+        except (TypeError, ValueError):
+            continue
+
+        if (
+            parsed_destination.scheme.lower() in {"http", "https"}
+            and destination_host
+            and destination_host.casefold().rstrip(".") != normalized_hostname
+        ):
+            external_links.append(destination)
+
+    return external_links
 
 
 def analyze_website(url):
@@ -68,175 +116,163 @@ def analyze_website(url):
     Inspect publicly accessible webpage content for phishing indicators.
 
     Does not submit forms, execute JavaScript, or enter credentials.
+    Redirects are not followed. Only globally routable addresses are
+    contacted, using a pinned IP while retaining TLS hostname validation.
     """
 
     url_result = analyze_url(url)
 
     if not url_result["valid"]:
-        return {
-            "url": url,
-            "valid": False,
-            "risk_score": 0,
-            "risk_level": "Invalid",
-            "findings": [
-                "The supplied URL is invalid."
-            ]
-        }
+        return _build_result(
+            url_result["url"],
+            False,
+            0,
+            ["The supplied URL is invalid."] + url_result["findings"],
+        )
 
-    parsed = urlparse(url_result["url"])
-    hostname = parsed.hostname
+    normalized_url = url_result["url"]
 
-    findings = []
+    try:
+        parsed = urlparse(normalized_url)
+        hostname = parsed.hostname
+    except ValueError:
+        return _build_result(
+            normalized_url,
+            False,
+            0,
+            ["The supplied URL contains malformed hostname information."],
+        )
+
+    if not hostname:
+        return _build_result(
+            normalized_url,
+            False,
+            0,
+            ["The supplied URL does not contain a valid hostname."],
+        )
+
+    findings = list(url_result["findings"])
     risk_score = url_result["risk_score"]
 
-    findings.extend(url_result["findings"])
-
-    # Resolve and validate the hostname before making a connection.
     public_ips = get_public_ip_addresses(hostname)
 
     if not public_ips:
-        return {
-            "url": url_result["url"],
-            "valid": False,
-            "risk_score": min(risk_score, 100),
-            "risk_level": "Blocked",
-            "findings": findings + [
-                "Website retrieval blocked because the hostname "
-                "does not resolve exclusively to globally routable IP addresses."
-            ]
-        }
-
-    if parsed.scheme != "https":
         findings.append(
-            "The website does not use HTTPS."
+            "Website retrieval blocked because the hostname does not "
+            "resolve exclusively to globally routable IP addresses."
+        )
+        return _build_result(
+            normalized_url,
+            False,
+            risk_score,
+            findings,
         )
 
-    # Keep track of the session so it can always be closed.
+    if parsed.scheme.lower() != "https":
+        findings.append("The website does not use HTTPS.")
+
     session = None
+    response = None
 
     try:
-        # Create a session without inheriting environment proxy settings.
         session = requests.Session()
         session.trust_env = False
 
-        # Connect using the previously validated public IP address.
-        # Preserve the original hostname for HTTP Host and TLS verification.
         adapter = PinnedIPAdapter(
             hostname=hostname,
-            pinned_ip=public_ips[0]
+            pinned_ip=public_ips[0],
         )
 
-        session.mount(
-            f"{parsed.scheme}://",
-            adapter
-        )
+        session.mount(f"{parsed.scheme.lower()}://", adapter)
 
         response = session.get(
-            url_result["url"],
-            headers={
-                "User-Agent": USER_AGENT
-            },
+            normalized_url,
+            headers={"User-Agent": USER_AGENT},
             timeout=TIMEOUT,
             allow_redirects=False,
             stream=True,
-            verify=True
+            verify=True,
         )
 
-        # Detect redirects without following them.
         if response.is_redirect or response.is_permanent_redirect:
             findings.append(
                 "The website returned an HTTP redirect. "
                 "Automatic redirect following is disabled."
             )
-
-            response.close()
-
-            return {
-                "url": url_result["url"],
-                "valid": True,
-                "risk_score": min(risk_score + 10, 100),
-                "risk_level": "Medium",
-                "findings": findings
-            }
+            risk_score += 10
+            return _build_result(
+                normalized_url,
+                True,
+                risk_score,
+                findings,
+            )
 
         response.raise_for_status()
 
-        # Confirm that the response contains HTML.
-        content_type = response.headers.get(
-            "Content-Type",
-            ""
-        ).lower()
+        content_type = response.headers.get("Content-Type", "")
+        content_type = content_type.split(";", 1)[0].strip().lower()
 
-        if "text/html" not in content_type:
-            response.close()
-
-            findings.append(
-                "The requested resource is not an HTML webpage."
+        if content_type not in {"text/html", "application/xhtml+xml"}:
+            findings.append("The requested resource is not an HTML webpage.")
+            return _build_result(
+                normalized_url,
+                True,
+                risk_score,
+                findings,
             )
 
-            return {
-                "url": url_result["url"],
-                "valid": True,
-                "risk_score": min(risk_score, 100),
-                "risk_level": "Low",
-                "findings": findings
-            }
-
-        # Check the declared response size.
         content_length = response.headers.get("Content-Length")
-
         if content_length:
             try:
-                if int(content_length) > MAX_RESPONSE_SIZE:
-                    response.close()
+                declared_length = int(content_length)
+            except (TypeError, ValueError):
+                declared_length = None
 
-                    findings.append(
-                        "The webpage exceeds the permitted response size."
-                    )
+            if declared_length is not None and declared_length > MAX_RESPONSE_SIZE:
+                findings.append(
+                    "The webpage exceeds the permitted response size; "
+                    "content inspection was skipped."
+                )
+                return _build_result(
+                    normalized_url,
+                    True,
+                    risk_score,
+                    findings,
+                )
 
-                    return {
-                        "url": url_result["url"],
-                        "valid": True,
-                        "risk_score": min(risk_score, 100),
-                        "risk_level": "Medium",
-                        "findings": findings
-                    }
-
-            except ValueError:
-                pass
-
-        # Read the response without exceeding the permitted size.
         content = bytearray()
+        truncated = False
 
         for chunk in response.iter_content(chunk_size=8192):
+            if not chunk:
+                continue
 
-            if len(content) + len(chunk) > MAX_RESPONSE_SIZE:
-                findings.append(
-                    "Webpage analysis stopped at the response-size limit."
-                )
+            remaining = MAX_RESPONSE_SIZE - len(content)
+            if len(chunk) > remaining:
+                if remaining > 0:
+                    content.extend(chunk[:remaining])
+                truncated = True
                 break
 
             content.extend(chunk)
 
-        response.close()
+            if len(content) >= MAX_RESPONSE_SIZE:
+                # A further chunk is needed to prove that content was
+                # truncated, so continue until it arrives or the stream ends.
+                continue
 
-        # Parse the downloaded HTML.
-        soup = BeautifulSoup(
-            bytes(content),
-            "html.parser"
-        )
+        if truncated:
+            findings.append(
+                "Webpage content exceeded the inspection limit; "
+                "only the first permitted portion was analysed."
+            )
 
-        # Examine webpage title.
+        soup = BeautifulSoup(bytes(content), "html.parser")
+
         title_tag = soup.find("title")
+        title = title_tag.get_text(" ", strip=True) if title_tag else ""
 
-        title = (
-            title_tag.get_text(strip=True)
-            if title_tag else ""
-        )
-
-        # Examine forms for password fields.
         forms = soup.find_all("form")
-
         password_forms = []
 
         for form in forms:
@@ -244,11 +280,10 @@ def analyze_website(url):
                 "input",
                 attrs={
                     "type": lambda value: (
-                        value and value.lower() == "password"
+                        isinstance(value, str) and value.lower() == "password"
                     )
-                }
+                },
             )
-
             if password_fields:
                 password_forms.append(form)
 
@@ -256,46 +291,29 @@ def analyze_website(url):
             findings.append(
                 f"Found {len(password_forms)} form(s) containing password fields."
             )
-
             risk_score += 15
 
-        # Examine external links.
-        external_links = []
-
-        for link in soup.find_all("a", href=True):
-            destination = urljoin(
-                url_result["url"],
-                link["href"]
-            )
-
-            destination_host = urlparse(destination).hostname
-
-            if (
-                destination_host
-                and destination_host.lower() != hostname.lower()
-            ):
-                external_links.append(destination)
+        external_links = _count_external_links(
+            soup,
+            normalized_url,
+            hostname,
+        )
 
         if len(external_links) > 20:
             findings.append(
                 "The webpage contains an unusually large number "
                 "of external links."
             )
-
             risk_score += 10
 
-        # Examine page content for common phishing language.
-        page_text = soup.get_text(
-            " ",
-            strip=True
-        ).lower()
+        page_text = soup.get_text(" ", strip=True).casefold()
 
         phishing_terms = [
             "verify your account",
             "confirm your password",
             "account suspended",
             "update your banking details",
-            "enter your credentials"
+            "enter your credentials",
         ]
 
         detected_terms = [
@@ -308,37 +326,24 @@ def analyze_website(url):
                 "Potential phishing language found: "
                 + ", ".join(detected_terms)
             )
-
             risk_score += 15
-
-        # Calculate the final risk score.
-        risk_score = min(risk_score, 100)
-
-        if risk_score >= 60:
-            risk_level = "High"
-
-        elif risk_score >= 30:
-            risk_level = "Medium"
-
-        else:
-            risk_level = "Low"
 
         if not findings:
             findings.append(
                 "No obvious phishing indicators were detected."
             )
 
-        return {
-            "url": url_result["url"],
-            "valid": True,
-            "title": title,
-            "risk_score": risk_score,
-            "risk_level": risk_level,
-            "forms_found": len(forms),
-            "password_forms_found": len(password_forms),
-            "external_links_found": len(external_links),
-            "findings": findings
-        }
+        return _build_result(
+            normalized_url,
+            True,
+            risk_score,
+            findings,
+            title=title,
+            forms_found=len(forms),
+            password_forms_found=len(password_forms),
+            external_links_found=len(external_links),
+            content_truncated=truncated,
+        )
 
     except requests.exceptions.SSLError:
         findings.append(
@@ -346,24 +351,30 @@ def analyze_website(url):
         )
 
     except requests.exceptions.Timeout:
-        findings.append(
-            "The website request timed out."
-        )
+        findings.append("The website request timed out.")
 
     except requests.exceptions.RequestException as error:
         findings.append(
             f"Website retrieval failed: {type(error).__name__}."
         )
 
+    except (TypeError, ValueError, UnicodeError) as error:
+        # Malformed response content or URL-derived values must not crash
+        # the Flask request handler.
+        findings.append(
+            f"Website content could not be analysed: {type(error).__name__}."
+        )
+
     finally:
-        # Always close the session and its mounted adapter.
+        if response is not None:
+            response.close()
+
         if session is not None:
             session.close()
 
-    return {
-        "url": url_result["url"],
-        "valid": True,
-        "risk_score": min(risk_score, 100),
-        "risk_level": "Unknown",
-        "findings": findings
-    }
+    return _build_result(
+        normalized_url,
+        True,
+        risk_score,
+        findings,
+    )
