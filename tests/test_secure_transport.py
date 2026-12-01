@@ -1,10 +1,18 @@
 import unittest
+import ipaddress
+import ssl
+import tempfile
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
 from unittest.mock import patch
 
 import requests
 import urllib3.util.connection
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from requests.adapters import HTTPAdapter
 
 from app.engines.secure_transport import PinnedIPAdapter
@@ -24,6 +32,64 @@ class RecordingHandler(BaseHTTPRequestHandler):
 
     def log_message(self, format, *args):
         pass
+
+
+def create_test_certificate(directory, hostname):
+    """Create a short-lived self-signed certificate for local HTTPS tests."""
+    private_key = rsa.generate_private_key(
+        public_exponent=65537,
+        key_size=2048
+    )
+
+    subject = issuer = x509.Name([
+        x509.NameAttribute(NameOID.COMMON_NAME, hostname)
+    ])
+
+    now = datetime.now(timezone.utc)
+
+    certificate = (
+        x509.CertificateBuilder()
+        .subject_name(subject)
+        .issuer_name(issuer)
+        .public_key(private_key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(minutes=1))
+        .not_valid_after(now + timedelta(days=1))
+        .add_extension(
+            x509.SubjectAlternativeName([
+                x509.DNSName(hostname)
+            ]),
+            critical=False
+        )
+        .add_extension(
+            x509.BasicConstraints(ca=True, path_length=None),
+            critical=True
+        )
+        .add_extension(
+            x509.ExtendedKeyUsage([
+                ExtendedKeyUsageOID.SERVER_AUTH
+            ]),
+            critical=False
+        )
+        .sign(private_key, hashes.SHA256())
+    )
+
+    certificate_path = directory / f"{hostname.replace('.', '_')}.pem"
+    key_path = directory / f"{hostname.replace('.', '_')}-key.pem"
+
+    certificate_path.write_bytes(
+        certificate.public_bytes(serialization.Encoding.PEM)
+    )
+
+    key_path.write_bytes(
+        private_key.private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.TraditionalOpenSSL,
+            encryption_algorithm=serialization.NoEncryption()
+        )
+    )
+
+    return certificate_path, key_path
 
 
 class TestPinnedIPAdapter(unittest.TestCase):
@@ -272,8 +338,6 @@ class TestPinnedIPAdapter(unittest.TestCase):
         def redirect_connection(address, *args, **kwargs):
             self.assertEqual(address[0], "93.184.216.34")
 
-            # Redirect only the underlying test socket to the local
-            # HTTP server. The adapter must still request the pinned IP.
             return original_connect(
                 ("127.0.0.1", address[1]),
                 *args,
@@ -310,6 +374,120 @@ class TestPinnedIPAdapter(unittest.TestCase):
             server.shutdown()
             server.server_close()
             server_thread.join(timeout=2)
+
+    def run_https_integration(self, certificate_hostname, expect_success):
+        RecordingHandler.last_host = None
+        observed_sni = []
+
+        with tempfile.TemporaryDirectory() as temp_directory:
+            certificate_path, key_path = create_test_certificate(
+                __import__("pathlib").Path(temp_directory),
+                certificate_hostname
+            )
+
+            server = HTTPServer(
+                ("127.0.0.1", 0),
+                RecordingHandler
+            )
+
+            server_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            server_context.load_cert_chain(
+                certfile=str(certificate_path),
+                keyfile=str(key_path)
+            )
+
+            def record_sni(ssl_socket, server_name, initial_context):
+                observed_sni.append(server_name)
+
+            server_context.set_servername_callback(record_sni)
+            server.socket = server_context.wrap_socket(
+                server.socket,
+                server_side=True
+            )
+
+            server_thread = Thread(
+                target=server.serve_forever,
+                daemon=True
+            )
+
+            session = requests.Session()
+            session.trust_env = False
+            session.verify = str(certificate_path)
+
+            adapter = PinnedIPAdapter(
+                hostname="example.com",
+                pinned_ip="93.184.216.34"
+            )
+            session.mount("https://", adapter)
+
+            original_connect = urllib3.util.connection.create_connection
+            response = None
+
+            def redirect_connection(address, *args, **kwargs):
+                self.assertEqual(address[0], "93.184.216.34")
+
+                return original_connect(
+                    ("127.0.0.1", address[1]),
+                    *args,
+                    **kwargs
+                )
+
+            try:
+                server_thread.start()
+
+                with patch(
+                    "urllib3.util.connection.create_connection",
+                    side_effect=redirect_connection
+                ):
+                    if expect_success:
+                        response = session.get(
+                            f"https://example.com:{server.server_port}/",
+                            timeout=5
+                        )
+                    else:
+                        with self.assertRaises(requests.exceptions.SSLError):
+                            session.get(
+                                f"https://example.com:{server.server_port}/",
+                                timeout=5
+                            )
+
+                if expect_success:
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(
+                        response.text,
+                        "PhishGuard integration test passed"
+                    )
+                    self.assertEqual(
+                        RecordingHandler.last_host,
+                        f"example.com:{server.server_port}"
+                    )
+
+                self.assertTrue(
+                    observed_sni,
+                    "The TLS server did not receive an SNI hostname."
+                )
+                self.assertEqual(observed_sni[0], "example.com")
+
+            finally:
+                if response is not None:
+                    response.close()
+
+                session.close()
+                server.shutdown()
+                server.server_close()
+                server_thread.join(timeout=2)
+
+    def test_https_integration_validates_certificate_and_preserves_sni(self):
+        self.run_https_integration(
+            certificate_hostname="example.com",
+            expect_success=True
+        )
+
+    def test_https_integration_rejects_certificate_hostname_mismatch(self):
+        self.run_https_integration(
+            certificate_hostname="wrong.example",
+            expect_success=False
+        )
 
 
 if __name__ == "__main__":
