@@ -4,18 +4,15 @@ from urllib.parse import urlparse
 
 from requests.adapters import HTTPAdapter
 from requests.exceptions import InvalidURL, RequestException
-from urllib3.util import parse_url
 
 
 class PinnedIPAdapter(HTTPAdapter):
     """
     Requests adapter that connects to a previously validated IP address.
 
-    The original hostname is preserved for the HTTP Host header and
-    HTTPS certificate verification.
+    The original hostname is preserved for the HTTP Host header,
+    HTTPS SNI and certificate hostname verification.
     """
-
-class PinnedIPAdapter(HTTPAdapter):
 
     def __init__(self, hostname, pinned_ip, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -44,7 +41,10 @@ class PinnedIPAdapter(HTTPAdapter):
 
         parsed = urlparse(request.url)
 
-        if parsed.hostname != self.hostname:
+        if (
+            not parsed.hostname
+            or parsed.hostname.casefold() != self.hostname.casefold()
+        ):
             raise InvalidURL(
                 "Request hostname does not match the validated hostname."
             )
@@ -52,14 +52,14 @@ class PinnedIPAdapter(HTTPAdapter):
         try:
             ipaddress.ip_address(self.pinned_ip)
         except ValueError as error:
-            raise InvalidURL("Invalid pinned IP address.") from error
+            raise InvalidURL(
+                "Invalid pinned IP address."
+            ) from error
 
-        host_params, pool_kwargs = (
-            self.build_connection_pool_key_attributes(
-                request,
-                verify,
-                cert
-            )
+        _, pool_kwargs = self.build_connection_pool_key_attributes(
+            request,
+            verify,
+            cert
         )
 
         scheme = parsed.scheme.lower()
@@ -72,14 +72,10 @@ class PinnedIPAdapter(HTTPAdapter):
         if port is None:
             port = 443 if scheme == "https" else 80
 
-        # Preserve the original hostname for HTTPS SNI and
-        # certificate hostname verification.
         if scheme == "https":
             pool_kwargs["server_hostname"] = self.hostname
             pool_kwargs["assert_hostname"] = self.hostname
 
-        # Connect to the validated IP instead of resolving the
-        # original hostname again.
         return self.poolmanager.connection_from_host(
             host=self.pinned_ip,
             port=port,
@@ -90,7 +86,10 @@ class PinnedIPAdapter(HTTPAdapter):
     def send(self, request, **kwargs):
         parsed = urlparse(request.url)
 
-        if parsed.hostname != self.hostname:
+        if (
+            not parsed.hostname
+            or parsed.hostname.casefold() != self.hostname.casefold()
+        ):
             raise InvalidURL(
                 "Request hostname does not match the validated hostname."
             )
@@ -100,12 +99,15 @@ class PinnedIPAdapter(HTTPAdapter):
                 "Proxy connections are disabled for website analysis."
             )
 
-        # Preserve the original hostname in the HTTP Host header.
-        if parsed.port is None:
-            request.headers["Host"] = self.hostname
-        else:
-            request.headers["Host"] = (
-                f"{self.hostname}:{parsed.port}"
-            )
+        # IPv6 Host headers require square brackets.
+        host = self.hostname
+
+        if ":" in host:
+            host = f"[{host}]"
+
+        if parsed.port is not None:
+            host = f"{host}:{parsed.port}"
+
+        request.headers["Host"] = host
 
         return super().send(request, **kwargs)
