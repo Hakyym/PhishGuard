@@ -92,6 +92,7 @@
     <section class="scanner-panel">
 
         <form method="POST" action="{{ url_for('main.url_scanner') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
             <label for="url">Website URL</label>
 

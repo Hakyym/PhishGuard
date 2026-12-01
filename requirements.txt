@@ -1,6 +1,8 @@
 Flask
+Flask-WTF>=1.2,<2
 requests
 beautifulsoup4
 dnspython
 python-dotenv
 reportlab
+cryptography

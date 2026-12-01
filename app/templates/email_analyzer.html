@@ -123,6 +123,7 @@
         </div>
 
         <form method="POST" action="{{ url_for('main.email_analyzer') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
             <div class="email-form-grid">
 

@@ -36,7 +36,11 @@ class TestPhishGuardRoutes(unittest.TestCase):
         self.config_patcher.start()
 
         # Create the Flask application.
-        self.app = create_app()
+        self.app = create_app({
+            "TESTING": True,
+            "WTF_CSRF_ENABLED": False,
+            "SECRET_KEY": "phishguard-test-secret-key"
+        })
 
         self.app.config["TESTING"] = True
 

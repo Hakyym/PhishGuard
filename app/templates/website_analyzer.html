@@ -108,6 +108,7 @@
         </div>
 
         <form method="POST" action="{{ url_for('main.website_analyzer') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
             <label for="url">Website URL <span>*</span></label>
 
