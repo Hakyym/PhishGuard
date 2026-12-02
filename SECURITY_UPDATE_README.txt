@@ -1,33 +1,31 @@
-PHISHGUARD SECURITY UPDATE — CSRF, SECRET KEY AND SECURITY HEADERS
+PHISHGUARD AUTHENTICATION AND RATE-LIMITING UPDATE
 
-Included replacement files:
-- config.py
-- app/__init__.py
-- run.py
-- requirements.txt
-- app/templates/url_scanner.html
-- app/templates/email_analyzer.html
-- app/templates/website_analyzer.html
+1. Copy the updated files into the matching locations in your existing C:\PhishGuard project.
+2. Install the new rate-limiting dependency from the activated virtual environment:
+   pip install -r requirements.txt
+3. Copy .env.example to .env in C:\PhishGuard.
+4. Generate a password hash from the activated virtual environment:
+   python -c "from werkzeug.security import generate_password_hash; print(generate_password_hash('YOUR-STRONG-PASSWORD'))"
+5. Open .env and set:
+   SECRET_KEY=<a long random secret>
+   PHISHGUARD_USERNAME=<your chosen username>
+   PHISHGUARD_PASSWORD_HASH=<the generated hash>
+   PHISHGUARD_ENV=development
+6. Do not put your real password in .env. Store only the generated password hash.
+7. Keep .env private. It is excluded by .gitignore.
+8. Start the application with: python run.py
+9. Open http://127.0.0.1:5000 and sign in.
+
+SECURITY CONTROLS
+- Single-user session authentication protects the dashboard, scanners, history, details and PDF exports.
+- /login and /health remain public. Logout requires a CSRF-protected POST.
+- Login attempts are limited to 5 per minute per client IP.
+- URL and email analysis are limited to 20 requests per hour; website analysis is limited to 10 per hour.
+- Other endpoints use a default limit of 120 requests per hour.
+- Rate-limit storage uses in-memory storage. Limits reset when the process restarts and are not shared between multiple worker processes. For a multi-worker deployment, configure a shared Redis storage backend.
+- CSRF protection, security headers, secure session-cookie settings and HTML no-store caching remain enabled.
 
 IMPORTANT
-1. Make a fresh backup of your current project before replacing files.
-2. Copy these files into the matching locations in C:\PhishGuard, replacing the existing files.
-3. Keep your existing routes.py, database.py, engines, tests and all other files.
-4. In the activated project virtual environment, run:
-   python -m pip install -r requirements.txt
-5. For normal local development, start with:
-   python run.py
-
-The application uses a randomly generated temporary secret key in development if
-SECRET_KEY is not set. This means sessions and CSRF tokens are invalidated when
-the application restarts. For production, set PHISHGUARD_ENV=production and set
-a strong persistent SECRET_KEY environment variable. The application refuses to
-start in production without SECRET_KEY. Debug mode is disabled by default.
-
-CSRF is enabled by default. Existing automated tests using TESTING=True retain
-their previous behavior unless they explicitly enable WTF_CSRF_ENABLED.
-
-This update does NOT add user authentication or rate limiting. Keep the app bound
-to 127.0.0.1 for a local demonstration. Do not expose it to the public internet
-until authentication, rate limiting, HTTPS deployment and access controls have
-been implemented and tested.
+- Do not expose this development instance directly to the public internet.
+- For production, set PHISHGUARD_ENV=production, use HTTPS, set a persistent random SECRET_KEY, and configure secure deployment infrastructure.
+- Keep the application bound to 127.0.0.1 unless it is deployed behind a properly configured trusted reverse proxy and firewall.

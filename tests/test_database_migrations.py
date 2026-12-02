@@ -76,7 +76,12 @@ class TestDatabaseMigrations(unittest.TestCase):
         connection.close()
 
         # Initialize Flask and trigger the migration.
-        app = create_app()
+        app = create_app({
+            "TESTING": True,
+            "SECRET_KEY": "phishguard-migration-test-secret",
+            "AUTH_DISABLED": True,
+            "RATELIMIT_ENABLED": False,
+        })
 
         # Verify the migrated database.
         connection = sqlite3.connect(self.database_path)

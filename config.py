@@ -1,14 +1,18 @@
 import os
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 
 BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(BASE_DIR / ".env")
 
 
 class Config:
-    # Set SECRET_KEY in the environment for persistent sessions and CSRF tokens.
-    # The application factory supplies an ephemeral key only in development.
     SECRET_KEY = os.environ.get("SECRET_KEY")
+    AUTH_USERNAME = os.environ.get("PHISHGUARD_USERNAME")
+    AUTH_PASSWORD_HASH = os.environ.get("PHISHGUARD_PASSWORD_HASH")
+    AUTH_DISABLED = False
 
     MAX_CONTENT_LENGTH = 1 * 1024 * 1024
     DATABASE = str(BASE_DIR / "instance" / "phishguard.db")
@@ -19,5 +23,7 @@ class Config:
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
     SESSION_COOKIE_SECURE = os.environ.get("PHISHGUARD_ENV", "development").lower() == "production"
-
     PERMANENT_SESSION_LIFETIME = 3600
+
+    RATELIMIT_ENABLED = True
+    RATELIMIT_HEADERS_ENABLED = True

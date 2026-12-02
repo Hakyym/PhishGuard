@@ -1,0 +1,4 @@
+<form method="POST" action="{{ url_for('main.logout') }}" class="logout-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="logout-button"> <i class="fas fa-right-from-bracket"></i> Sign out</button>
+</form>

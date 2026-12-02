@@ -1896,3 +1896,7 @@ a {
         flex: 1;
     }
 }
+/* Authenticated session controls */
+.logout-form { margin: 12px 0; }
+.logout-button { display: inline-flex; align-items: center; gap: 9px; padding: 9px 12px; border: 1px solid rgba(255,255,255,.18); border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.logout-button:hover { background: rgba(255,255,255,.09); }

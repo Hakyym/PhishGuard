@@ -39,7 +39,9 @@ class TestPhishGuardRoutes(unittest.TestCase):
         self.app = create_app({
             "TESTING": True,
             "WTF_CSRF_ENABLED": False,
-            "SECRET_KEY": "phishguard-test-secret-key"
+            "SECRET_KEY": "phishguard-test-secret-key",
+            "AUTH_DISABLED": True,
+            "RATELIMIT_ENABLED": False
         })
 
         self.app.config["TESTING"] = True

@@ -6,3 +6,4 @@ dnspython
 python-dotenv
 reportlab
 cryptography
+Flask-Limiter>=3.8,<5

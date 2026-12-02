@@ -1,4 +1,4 @@
-from flask import Blueprint, jsonify, render_template, request
+from flask import Blueprint, jsonify, render_template, request, redirect, url_for, session, flash, current_app
 
 from app.engines.url_detector import analyze_url
 from app.engines.email_analyzer import analyze_email
@@ -14,6 +14,10 @@ from io import BytesIO
 from xml.sax.saxutils import escape
 
 from flask import send_file
+from urllib.parse import urlsplit
+import hmac
+from werkzeug.security import check_password_hash
+from app import limiter
 
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER
@@ -29,6 +33,65 @@ from reportlab.platypus import (
 )
 
 main = Blueprint("main", __name__)
+
+
+# --------------------------------------------------
+# AUTHENTICATION
+# --------------------------------------------------
+
+@main.route("/login", methods=["GET", "POST"])
+@limiter.limit("5 per minute")
+def login():
+    if session.get("authenticated") is True:
+        return redirect(url_for("main.dashboard"))
+
+    next_url = request.args.get("next", "") if request.method == "GET" else request.form.get("next", "")
+
+    if request.method == "POST":
+        username = request.form.get("username", "")
+        password = request.form.get("password", "")
+        expected_username = current_app.config.get("AUTH_USERNAME", "")
+        password_hash = current_app.config.get("AUTH_PASSWORD_HASH", "")
+
+        username_ok = (
+            bool(expected_username)
+            and len(username) <= 80
+            and hmac.compare_digest(username, expected_username)
+        )
+        try:
+            password_ok = (
+                bool(password_hash)
+                and len(password) <= 1024
+                and check_password_hash(password_hash, password)
+            )
+        except (ValueError, TypeError):
+            password_ok = False
+
+        if username_ok and password_ok:
+            session.clear()
+            session["authenticated"] = True
+            session.permanent = True
+            if next_url:
+                parsed_next = urlsplit(next_url)
+                if (
+                    not parsed_next.scheme
+                    and not parsed_next.netloc
+                    and next_url.startswith("/")
+                    and not next_url.startswith("//")
+                    and "\\" not in next_url
+                ):
+                    return redirect(next_url)
+            return redirect(url_for("main.dashboard"))
+
+        flash("The username or password is incorrect.")
+
+    return render_template("login.html", next_url=next_url)
+
+
+@main.route("/logout", methods=["POST"])
+def logout():
+    session.clear()
+    return redirect(url_for("main.login"))
 
 
 # --------------------------------------------------
@@ -65,6 +128,7 @@ def health_check():
 # --------------------------------------------------
 
 @main.route("/url-scanner", methods=["GET", "POST"])
+@limiter.limit("20 per hour")
 def url_scanner():
 
     result = None
@@ -109,6 +173,7 @@ def url_scanner():
 # --------------------------------------------------
 
 @main.route("/email-analyzer", methods=["GET", "POST"])
+@limiter.limit("20 per hour")
 def email_analyzer():
 
     result = None
@@ -176,6 +241,7 @@ def email_analyzer():
 # --------------------------------------------------
 
 @main.route("/website-analyzer", methods=["GET", "POST"])
+@limiter.limit("10 per hour")
 def website_analyzer():
 
     result = None

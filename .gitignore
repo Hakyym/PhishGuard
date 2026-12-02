@@ -1,36 +1,37 @@
-# Python virtual environment
-venv/
-.venv/
-
-# Python cache files
+# Python
 __pycache__/
 *.py[cod]
-*.class
+*.pyo
+*.pyd
 
-# Environment variables and secrets
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Environment secrets
 .env
 .env.*
+!.env.example
 
-# Testing and coverage
-.pytest_cache/
+# Local databases and backups
+instance/*.db
+instance/*.sqlite
+instance/*.sqlite3
+
+# Generated reports and coverage
+reports/*.pdf
 .coverage
 htmlcov/
 
-# IDE settings
+# Editors and operating systems
 .vscode/
 .idea/
-
-# Operating system files
 .DS_Store
 Thumbs.db
 
-# Generated reports
-reports/*.pdf
-# SQLite database and local instance files
-instance/
-*.db
-*.sqlite
-*.sqlite3
-# Local application database
-instance/
-*.db
+# Test and build artifacts
+.pytest_cache/
+.mypy_cache/
+dist/
+build/
