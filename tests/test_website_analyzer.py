@@ -266,28 +266,65 @@ class TestWebsiteAnalyzer(unittest.TestCase):
         self.assertFalse(result["valid"])
         self.assertEqual(result["risk_level"], "Low")
 
-    @patch("app.engines.website_analyzer.socket.getaddrinfo")
-    def test_dns_resolution_rejects_private_address(self, mock_getaddrinfo):
-        mock_getaddrinfo.return_value = [
-            (2, 1, 6, "", ("93.184.216.34", 0)),
-            (2, 1, 6, "", ("192.168.1.10", 0)),
-        ]
+    @patch("app.engines.website_analyzer.dns.resolver.Resolver")
+    def test_dns_resolution_rejects_private_address(self, mock_resolver_class):
+        resolver = mock_resolver_class.return_value
+        public_answer = Mock()
+        public_answer.rrset = [Mock(address="93.184.216.34")]
+        private_answer = Mock()
+        private_answer.rrset = [Mock(address="192.168.1.10")]
+        resolver.resolve.side_effect = [public_answer, private_answer]
 
         self.assertIsNone(get_public_ip_addresses("mixed.example"))
+        self.assertEqual(resolver.resolve.call_count, 2)
 
-    @patch("app.engines.website_analyzer.socket.getaddrinfo")
+    @patch("app.engines.website_analyzer.dns.resolver.Resolver")
     def test_dns_resolution_returns_deduplicated_public_addresses(
-        self, mock_getaddrinfo
+        self, mock_resolver_class
     ):
-        mock_getaddrinfo.return_value = [
-            (2, 1, 6, "", ("93.184.216.34", 0)),
-            (2, 1, 6, "", ("93.184.216.34", 0)),
-            (2, 1, 6, "", ("1.1.1.1", 0)),
+        resolver = mock_resolver_class.return_value
+        a_answer = Mock()
+        a_answer.rrset = [
+            Mock(address="93.184.216.34"),
+            Mock(address="93.184.216.34"),
         ]
+        aaaa_answer = Mock()
+        aaaa_answer.rrset = [Mock(address="2606:4700:4700::1111")]
+        resolver.resolve.side_effect = [a_answer, aaaa_answer]
 
         self.assertEqual(
             get_public_ip_addresses("public.example"),
-            ["93.184.216.34", "1.1.1.1"],
+            ["93.184.216.34", "2606:4700:4700::1111"],
+        )
+        self.assertEqual(resolver.timeout, 2.0)
+        self.assertLessEqual(resolver.lifetime, 4.0)
+
+    @patch("app.engines.website_analyzer.dns.resolver.Resolver")
+    def test_dns_timeout_fails_closed(self, mock_resolver_class):
+        import dns.exception
+
+        resolver = mock_resolver_class.return_value
+        resolver.resolve.side_effect = dns.exception.Timeout
+
+        self.assertIsNone(get_public_ip_addresses("slow-dns.example"))
+        self.assertEqual(resolver.resolve.call_count, 1)
+        self.assertGreater(resolver.resolve.call_args.kwargs["lifetime"], 0)
+        self.assertLessEqual(resolver.resolve.call_args.kwargs["lifetime"], 4.0)
+
+    @patch("app.engines.website_analyzer.dns.resolver.Resolver")
+    def test_dns_no_answer_for_ipv6_keeps_public_ipv4(self, mock_resolver_class):
+        import dns.resolver
+
+        resolver = mock_resolver_class.return_value
+        a_answer = Mock()
+        a_answer.rrset = [Mock(address="93.184.216.34")]
+        no_aaaa = Mock()
+        no_aaaa.rrset = None
+        resolver.resolve.side_effect = [a_answer, no_aaaa]
+
+        self.assertEqual(
+            get_public_ip_addresses("ipv4-only.example"),
+            ["93.184.216.34"],
         )
 
 

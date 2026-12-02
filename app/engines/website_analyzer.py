@@ -1,5 +1,8 @@
 import ipaddress
-import socket
+import time
+
+import dns.exception
+import dns.resolver
 from urllib.parse import urljoin, urlparse
 
 import requests
@@ -12,6 +15,8 @@ from app.engines.secure_transport import PinnedIPAdapter
 USER_AGENT = "PhishGuard-WebsiteAnalyzer/1.0"
 TIMEOUT = 8
 MAX_RESPONSE_SIZE = 1_000_000
+DNS_QUERY_TIMEOUT = 2.0
+DNS_TOTAL_TIMEOUT = 4.0
 
 
 def _risk_level_for_score(score):
@@ -41,12 +46,11 @@ def _build_result(url, valid, risk_score, findings, **extra):
 
 
 def get_public_ip_addresses(hostname):
-    """
-    Resolve a hostname and return its validated public IP addresses.
+    """Resolve a hostname with a strict DNS deadline and validate every IP.
 
-    Reject the hostname if any resolved address is not globally routable.
-    The website request later uses a pinned address to prevent a second
-    DNS lookup from changing the destination.
+    A and AAAA records are queried explicitly. Any non-global address blocks
+    the hostname, preventing mixed public/private DNS answers from being used.
+    The same validated IP is subsequently pinned for the HTTP connection.
     """
 
     if not isinstance(hostname, str) or not hostname:
@@ -58,33 +62,47 @@ def get_public_ip_addresses(hostname):
     except ValueError:
         pass
 
-    try:
-        addresses = socket.getaddrinfo(
-            hostname,
-            None,
-            type=socket.SOCK_STREAM,
-        )
+    resolver = dns.resolver.Resolver(configure=True)
+    resolver.timeout = DNS_QUERY_TIMEOUT
+    deadline = time.monotonic() + DNS_TOTAL_TIMEOUT
+    validated_addresses = []
 
-        if not addresses:
+    for record_type in ("A", "AAAA"):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
             return None
 
-        validated_addresses = []
+        resolver.lifetime = remaining
 
-        for address in addresses:
-            ip = ipaddress.ip_address(address[4][0])
+        try:
+            answers = resolver.resolve(
+                hostname,
+                record_type,
+                lifetime=remaining,
+                raise_on_no_answer=False,
+            )
+        except dns.resolver.NoAnswer:
+            continue
+        except (dns.exception.DNSException, OSError, ValueError):
+            return None
+
+        if answers.rrset is None:
+            continue
+
+        for answer in answers.rrset:
+            try:
+                ip = ipaddress.ip_address(answer.address)
+            except (AttributeError, ValueError):
+                return None
 
             if not ip.is_global:
                 return None
 
             normalized_ip = str(ip)
-
             if normalized_ip not in validated_addresses:
                 validated_addresses.append(normalized_ip)
 
-        return validated_addresses or None
-
-    except (OSError, ValueError, IndexError):
-        return None
+    return validated_addresses or None
 
 
 def _count_external_links(soup, base_url, hostname):
