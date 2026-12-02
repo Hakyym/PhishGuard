@@ -122,5 +122,59 @@ class TestDatabaseMigrations(unittest.TestCase):
             connection.close()
 
 
+    def test_newer_schema_version_is_rejected_without_modification(self):
+        connection = sqlite3.connect(self.database_path)
+        connection.execute("CREATE TABLE future_table (value TEXT)")
+        connection.execute("PRAGMA user_version = 99")
+        connection.commit()
+        connection.close()
+
+        with self.assertRaisesRegex(RuntimeError, "newer than this PhishGuard"):
+            create_app({
+                "TESTING": True,
+                "SECRET_KEY": "phishguard-migration-test-secret",
+                "AUTH_DISABLED": True,
+                "RATELIMIT_ENABLED": False,
+            })
+
+        connection = sqlite3.connect(self.database_path)
+        try:
+            version = connection.execute("PRAGMA user_version").fetchone()[0]
+            table = connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name='future_table'"
+            ).fetchone()
+            self.assertEqual(version, 99)
+            self.assertIsNotNone(table)
+        finally:
+            connection.close()
+
+    def test_incomplete_legacy_schema_fails_without_replacing_table(self):
+        connection = sqlite3.connect(self.database_path)
+        connection.execute("CREATE TABLE analyses (id INTEGER PRIMARY KEY, target TEXT)")
+        connection.commit()
+        connection.close()
+
+        with self.assertRaisesRegex(RuntimeError, "missing columns"):
+            create_app({
+                "TESTING": True,
+                "SECRET_KEY": "phishguard-migration-test-secret",
+                "AUTH_DISABLED": True,
+                "RATELIMIT_ENABLED": False,
+            })
+
+        connection = sqlite3.connect(self.database_path)
+        try:
+            columns = {
+                row[1] for row in connection.execute("PRAGMA table_info(analyses)")
+            }
+            self.assertEqual(columns, {"id", "target"})
+            self.assertEqual(
+                connection.execute("PRAGMA user_version").fetchone()[0], 0
+            )
+        finally:
+            connection.close()
+
+
+
 if __name__ == "__main__":
     unittest.main()

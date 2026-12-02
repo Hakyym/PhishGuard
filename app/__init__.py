@@ -1,7 +1,7 @@
 import os
 import secrets
 
-from flask import Flask, request, session, redirect, url_for, flash
+from flask import Flask, request, session, redirect, url_for
 from flask_wtf.csrf import CSRFProtect
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
@@ -14,7 +14,8 @@ csrf = CSRFProtect()
 limiter = Limiter(
     key_func=get_remote_address,
     default_limits=["120 per hour"],
-    storage_uri="memory://",
+    # Flask-Limiter reads RATELIMIT_STORAGE_URI from app.config at init time.
+    storage_uri=None,
 )
 
 
@@ -25,15 +26,28 @@ def create_app(test_config=None):
     if test_config:
         app.config.update(test_config)
 
-    environment = os.environ.get("PHISHGUARD_ENV", "development").lower()
+    environment = str(app.config.get("PHISHGUARD_ENV", "development")).lower()
+    app.config["PHISHGUARD_ENV"] = environment
+
     if not app.config.get("SECRET_KEY"):
         if environment == "production":
-            raise RuntimeError("SECRET_KEY must be set in the environment when PHISHGUARD_ENV=production.")
+            raise RuntimeError(
+                "SECRET_KEY must be set when PHISHGUARD_ENV=production."
+            )
         app.config["SECRET_KEY"] = secrets.token_hex(32)
         app.logger.warning(
             "SECRET_KEY is not configured; using a temporary development key. "
             "Set SECRET_KEY before production deployment."
         )
+
+    if environment == "production":
+        app.config["SESSION_COOKIE_SECURE"] = True
+        storage_uri = str(app.config.get("RATELIMIT_STORAGE_URI", "")).strip()
+        if not storage_uri or storage_uri.lower().startswith("memory://"):
+            raise RuntimeError(
+                "Production requires a persistent rate-limit backend. Set "
+                "RATELIMIT_STORAGE_URI to a shared backend such as Redis."
+            )
 
     if not app.config.get("AUTH_DISABLED", False):
         if not app.config.get("AUTH_USERNAME") or not app.config.get("AUTH_PASSWORD_HASH"):
@@ -45,7 +59,9 @@ def create_app(test_config=None):
     if app.config.get("TESTING") and test_config and "WTF_CSRF_ENABLED" not in test_config:
         app.config["WTF_CSRF_ENABLED"] = False
 
-    os.makedirs(os.path.dirname(app.config["DATABASE"]), exist_ok=True)
+    database_dir = os.path.dirname(app.config["DATABASE"])
+    if database_dir:
+        os.makedirs(database_dir, exist_ok=True)
 
     csrf.init_app(app)
     limiter.init_app(app)

@@ -27,154 +27,112 @@ def get_db_connection():
     return connection
 
 
+CURRENT_SCHEMA_VERSION = 1
+
+
+def _create_analyses_table(connection, table_name="analyses"):
+    """Create the current analyses schema using a fixed internal table name."""
+    if table_name not in {"analyses", "analyses_new"}:
+        raise ValueError("Invalid internal table name.")
+
+    connection.execute(f"""
+        CREATE TABLE {table_name} (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            analysis_type TEXT NOT NULL
+                CHECK (analysis_type IN ('URL', 'Email', 'Website')),
+            target TEXT NOT NULL
+                CHECK (LENGTH(TRIM(target)) > 0),
+            risk_score INTEGER NOT NULL
+                CHECK (
+                    typeof(risk_score) = 'integer'
+                    AND risk_score BETWEEN 0 AND 100
+                ),
+            risk_level TEXT NOT NULL
+                CHECK (
+                    risk_level = CASE
+                        WHEN risk_score < 30 THEN 'Low'
+                        WHEN risk_score < 60 THEN 'Medium'
+                        ELSE 'High'
+                    END
+                ),
+            findings TEXT,
+            details TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
+
 def init_db(app):
-    """Create the database and migrate its schema safely."""
-
+    """Create the database and migrate supported older schemas atomically."""
     with app.app_context():
-
         connection = get_db_connection()
-
         try:
-            # Begin an explicit transaction.
             connection.execute("BEGIN IMMEDIATE")
+            schema_version = connection.execute("PRAGMA user_version").fetchone()[0]
+            if schema_version > CURRENT_SCHEMA_VERSION:
+                raise RuntimeError(
+                    f"Database schema version {schema_version} is newer than "
+                    f"this PhishGuard version supports ({CURRENT_SCHEMA_VERSION}). "
+                    "Upgrade PhishGuard before opening this database."
+                )
 
-            # Check whether the analyses table already exists.
             table_exists = connection.execute("""
-                SELECT name
-                FROM sqlite_master
-                WHERE type = 'table'
-                AND name = 'analyses'
+                SELECT 1 FROM sqlite_master
+                WHERE type = 'table' AND name = 'analyses'
             """).fetchone()
 
             if not table_exists:
-
-                # Create a new table with database-level constraints.
-                connection.execute("""
-                    CREATE TABLE analyses (
-                        id INTEGER PRIMARY KEY AUTOINCREMENT,
-
-                        analysis_type TEXT NOT NULL
-                            CHECK (
-                                analysis_type IN ('URL', 'Email', 'Website')
-                            ),
-
-                        target TEXT NOT NULL
-                            CHECK (LENGTH(TRIM(target)) > 0),
-
-                        risk_score INTEGER NOT NULL
-                            CHECK (
-                                typeof(risk_score) = 'integer'
-                                AND risk_score BETWEEN 0 AND 100
-                            ),
-
-                        risk_level TEXT NOT NULL
-                            CHECK (
-                                risk_level = CASE
-                                    WHEN risk_score < 30 THEN 'Low'
-                                    WHEN risk_score < 60 THEN 'Medium'
-                                    ELSE 'High'
-                                END
-                            ),
-
-                        findings TEXT,
-                        details TEXT,
-                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                if schema_version != 0:
+                    raise RuntimeError(
+                        "Database schema version is set, but the analyses table is missing."
                     )
+                _create_analyses_table(connection)
+            elif schema_version == 0:
+                # Version 0 is the legacy schema. Require all expected source
+                # columns before attempting a data-preserving table rebuild.
+                columns = {
+                    row[1] for row in connection.execute(
+                        "PRAGMA table_info(analyses)"
+                    ).fetchall()
+                }
+                required = {
+                    "id", "analysis_type", "target", "risk_score", "risk_level",
+                    "findings", "details", "created_at",
+                }
+                missing = sorted(required - columns)
+                if missing:
+                    raise RuntimeError(
+                        "Cannot migrate legacy analyses table; missing columns: "
+                        + ", ".join(missing)
+                    )
+
+                _create_analyses_table(connection, "analyses_new")
+                connection.execute("""
+                    INSERT INTO analyses_new (
+                        id, analysis_type, target, risk_score, risk_level,
+                        findings, details, created_at
+                    )
+                    SELECT
+                        id, analysis_type, target, risk_score, risk_level,
+                        findings, details, created_at
+                    FROM analyses
                 """)
+                connection.execute("DROP TABLE analyses")
+                connection.execute(
+                    "ALTER TABLE analyses_new RENAME TO analyses"
+                )
 
-            else:
-
-                # Check the current database schema version.
-                schema_version = connection.execute(
-                    "PRAGMA user_version"
-                ).fetchone()[0]
-
-                if schema_version < 1:
-
-                    # Create a replacement table.
-                    connection.execute("""
-                        CREATE TABLE analyses_new (
-                            id INTEGER PRIMARY KEY AUTOINCREMENT,
-
-                            analysis_type TEXT NOT NULL
-                                CHECK (
-                                    analysis_type IN (
-                                        'URL', 'Email', 'Website'
-                                    )
-                                ),
-
-                            target TEXT NOT NULL
-                                CHECK (LENGTH(TRIM(target)) > 0),
-
-                            risk_score INTEGER NOT NULL
-                                CHECK (
-                                    typeof(risk_score) = 'integer'
-                                    AND risk_score BETWEEN 0 AND 100
-                                ),
-
-                            risk_level TEXT NOT NULL
-                                CHECK (
-                                    risk_level = CASE
-                                        WHEN risk_score < 30 THEN 'Low'
-                                        WHEN risk_score < 60 THEN 'Medium'
-                                        ELSE 'High'
-                                    END
-                                ),
-
-                            findings TEXT,
-                            details TEXT,
-                            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                        )
-                    """)
-
-                    # Copy all existing records.
-                    connection.execute("""
-                        INSERT INTO analyses_new (
-                            id,
-                            analysis_type,
-                            target,
-                            risk_score,
-                            risk_level,
-                            findings,
-                            details,
-                            created_at
-                        )
-                        SELECT
-                            id,
-                            analysis_type,
-                            target,
-                            risk_score,
-                            risk_level,
-                            findings,
-                            details,
-                            created_at
-                        FROM analyses
-                    """)
-
-                    # Replace the old table.
-                    connection.execute("DROP TABLE analyses")
-
-                    connection.execute("""
-                        ALTER TABLE analyses_new
-                        RENAME TO analyses
-                    """)
-
-            # Record the current schema version.
-            connection.execute("PRAGMA user_version = 1")
-
-            # Recreate the existing index.
-            connection.execute("""
-                CREATE INDEX IF NOT EXISTS idx_analyses_created_at
-                ON analyses(created_at)
-            """)
-
-            # Commit the migration.
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_analyses_created_at "
+                "ON analyses(created_at)"
+            )
+            connection.execute(
+                f"PRAGMA user_version = {CURRENT_SCHEMA_VERSION}"
+            )
             connection.commit()
-
         except Exception:
             connection.rollback()
             raise
-
         finally:
             connection.close()
 
