@@ -24,8 +24,50 @@ class PinnedIPAdapter(HTTPAdapter):
                 "Pinned IP address must be globally routable."
             )
 
-        self.hostname = hostname
+        if not isinstance(hostname, str) or not hostname.strip():
+            raise ValueError("A valid hostname is required.")
+
+        self.hostname = hostname.strip().rstrip(".")
         self.pinned_ip = str(ip)
+
+    def _parse_and_validate_request_url(self, request):
+        try:
+            parsed = urlparse(request.url)
+            request_hostname = parsed.hostname
+            port = parsed.port
+        except (TypeError, ValueError) as error:
+            raise InvalidURL(
+                "Request URL contains malformed authority or port information."
+            ) from error
+
+        if parsed.scheme.lower() not in ("http", "https"):
+            raise InvalidURL("Unsupported URL scheme.")
+
+        if (
+            not request_hostname
+            or request_hostname.rstrip(".").casefold()
+            != self.hostname.casefold()
+        ):
+            raise InvalidURL(
+                "Request hostname does not match the validated hostname."
+            )
+
+        if parsed.username is not None or parsed.password is not None:
+            raise InvalidURL(
+                "URLs containing embedded credentials are not permitted."
+            )
+
+        if port == 0:
+            raise InvalidURL("Request URL port must be between 1 and 65535.")
+
+        try:
+            ipaddress.ip_address(self.pinned_ip)
+        except ValueError as error:
+            raise InvalidURL(
+                "Invalid pinned IP address."
+            ) from error
+
+        return parsed, port
 
     def get_connection_with_tls_context(
         self,
@@ -39,22 +81,7 @@ class PinnedIPAdapter(HTTPAdapter):
                 "Proxy connections are disabled for website analysis."
             )
 
-        parsed = urlparse(request.url)
-
-        if (
-            not parsed.hostname
-            or parsed.hostname.casefold() != self.hostname.casefold()
-        ):
-            raise InvalidURL(
-                "Request hostname does not match the validated hostname."
-            )
-
-        try:
-            ipaddress.ip_address(self.pinned_ip)
-        except ValueError as error:
-            raise InvalidURL(
-                "Invalid pinned IP address."
-            ) from error
+        parsed, port = self._parse_and_validate_request_url(request)
 
         _, pool_kwargs = self.build_connection_pool_key_attributes(
             request,
@@ -63,11 +90,6 @@ class PinnedIPAdapter(HTTPAdapter):
         )
 
         scheme = parsed.scheme.lower()
-
-        if scheme not in ("http", "https"):
-            raise InvalidURL("Unsupported URL scheme.")
-
-        port = parsed.port
 
         if port is None:
             port = 443 if scheme == "https" else 80
@@ -84,15 +106,7 @@ class PinnedIPAdapter(HTTPAdapter):
         )
 
     def send(self, request, **kwargs):
-        parsed = urlparse(request.url)
-
-        if (
-            not parsed.hostname
-            or parsed.hostname.casefold() != self.hostname.casefold()
-        ):
-            raise InvalidURL(
-                "Request hostname does not match the validated hostname."
-            )
+        parsed, port = self._parse_and_validate_request_url(request)
 
         if kwargs.get("proxies"):
             raise RequestException(
@@ -105,8 +119,8 @@ class PinnedIPAdapter(HTTPAdapter):
         if ":" in host:
             host = f"[{host}]"
 
-        if parsed.port is not None:
-            host = f"{host}:{parsed.port}"
+        if port is not None:
+            host = f"{host}:{port}"
 
         request.headers["Host"] = host
 

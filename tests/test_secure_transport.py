@@ -181,6 +181,44 @@ class TestPinnedIPAdapter(unittest.TestCase):
                 proxies={}
             )
 
+    def make_raw_request(self, url):
+        request = requests.PreparedRequest()
+        request.method = "GET"
+        request.url = url
+        request.headers = {}
+        return request
+
+    def test_malformed_port_is_rejected_by_connection_creation(self):
+        request = self.make_raw_request("https://example.com:abc/")
+        with self.assertRaises(requests.exceptions.InvalidURL):
+            self.adapter.get_connection_with_tls_context(
+                request, verify=True, proxies={}
+            )
+
+    def test_out_of_range_port_is_rejected_by_send(self):
+        request = self.make_raw_request("https://example.com:65536/")
+        with self.assertRaises(requests.exceptions.InvalidURL):
+            self.adapter.send(request, proxies={})
+
+    def test_zero_port_is_rejected(self):
+        request = self.make_raw_request("https://example.com:0/")
+        with self.assertRaises(requests.exceptions.InvalidURL):
+            self.adapter.get_connection_with_tls_context(
+                request, verify=True, proxies={}
+            )
+
+    def test_embedded_credentials_are_rejected(self):
+        request = self.prepare_request(
+            "https://user:password@example.com/"
+        )
+        with self.assertRaises(requests.exceptions.InvalidURL):
+            self.adapter.send(request, proxies={})
+
+    def test_unsupported_scheme_is_rejected(self):
+        request = self.prepare_request("ftp://example.com/")
+        with self.assertRaises(requests.exceptions.InvalidURL):
+            self.adapter.send(request, proxies={})
+
     def test_proxy_connections_are_rejected(self):
         request = self.prepare_request("https://example.com/")
 

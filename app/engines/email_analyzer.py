@@ -5,6 +5,9 @@ from urllib.parse import urlparse
 from app.engines.url_detector import analyze_url
 
 
+MAX_EMBEDDED_URLS = 20
+
+
 URGENT_KEYWORDS = [
     "urgent",
     "immediately",
@@ -108,17 +111,25 @@ def analyze_email(sender, subject, body, reply_to=None):
             15
         )
 
-    # 6. Extract and analyse embedded URLs.
-    urls = re.findall(
-        r"https?://[^\s<>\"']+|www\.[^\s<>\"']+",
-        body or "",
+    # 6. Extract and analyse a bounded number of embedded URLs.
+    url_pattern = re.compile(
+        r"https?://[^\\s<>\\\"']+|www\\.[^\\s<>\\\"']+",
         flags=re.IGNORECASE
     )
 
     url_results = []
+    url_matches = iter(url_pattern.finditer(body or ""))
 
-    for extracted_url in urls:
-        extracted_url = extracted_url.rstrip(".,;!?)\"]}")
+    for match in url_matches:
+        if len(url_results) >= MAX_EMBEDDED_URLS:
+            add_finding(
+                f"Only the first {MAX_EMBEDDED_URLS} embedded URLs were analysed; "
+                "additional URLs were omitted.",
+                0
+            )
+            break
+
+        extracted_url = match.group(0).rstrip(".,;!?)\\\"]}")
 
         result = analyze_url(extracted_url)
         url_results.append(result)

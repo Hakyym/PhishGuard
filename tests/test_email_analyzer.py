@@ -1,5 +1,6 @@
 import unittest
 from unittest import result
+from unittest.mock import patch
 
 from app.engines.email_analyzer import analyze_email
 

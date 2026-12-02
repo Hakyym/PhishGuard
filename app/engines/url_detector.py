@@ -77,14 +77,19 @@ def analyze_url(url):
 
     # Validate the port now, rather than allowing malformed ports to pass
     # URL validation and fail later during a network request.
-    invalid_port = False
     try:
         port = parsed.port
     except ValueError:
-        # Preserve the detector's established scoring behaviour for an
-        # invalid port while ensuring the issue is explicitly reported.
-        port = None
-        invalid_port = True
+        return _invalid_result(
+            url,
+            "The URL contains an invalid port specification."
+        )
+
+    if port == 0:
+        return _invalid_result(
+            url,
+            "The URL port must be between 1 and 65535."
+        )
 
     # Validate IP literals and internationalized/domain hostnames.
     try:
@@ -174,7 +179,11 @@ def analyze_url(url):
             10,
         )
 
-    if hostname_for_checks in SHORTENERS:
+    if any(
+        hostname_for_checks == shortener
+        or hostname_for_checks.endswith("." + shortener)
+        for shortener in SHORTENERS
+    ):
         add_finding(
             "The URL uses a known URL shortening service.",
             15,
@@ -193,12 +202,7 @@ def analyze_url(url):
             10,
         )
 
-    if invalid_port:
-        add_finding(
-            "The URL contains an invalid port specification.",
-            10,
-        )
-    elif port is not None and port not in {80, 443}:
+    if port is not None and port not in {80, 443}:
         add_finding(
             f"The URL uses a non-standard port: {port}.",
             10,
