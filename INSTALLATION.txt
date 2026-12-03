@@ -1,0 +1,23 @@
+PHISHGUARD WEBSITE ANALYZER FIELD-NAME FIX
+
+This update aligns the route and dashboard with the actual website analyzer output:
+- forms_found
+- password_forms_found
+- external_links_found
+
+It also updates regression tests to verify database persistence and rendered metrics.
+
+INSTALLATION
+1. Close the running PhishGuard Flask server (Ctrl+C in its terminal).
+2. Extract this ZIP into C:\PhishGuard.
+3. Allow Windows to replace the four existing files.
+4. Open PowerShell in C:\PhishGuard.
+5. Activate your existing virtual environment if it is not already active:
+   .\venv\Scripts\Activate.ps1
+6. Run the full test suite:
+   python -m unittest discover -s tests -v
+7. Confirm the final result says OK.
+8. Start PhishGuard using your normal run command and test the Website Analyzer.
+
+Do not replace or delete your .env file, database, or other project files.
+Do not commit until tests pass.

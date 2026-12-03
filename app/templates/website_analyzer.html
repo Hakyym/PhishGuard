@@ -238,19 +238,19 @@
             <div class="website-metric-card">
                 <i class="fas fa-list"></i>
                 <span>Total Forms</span>
-                <strong>{{ result.get('forms', 0) }}</strong>
+                <strong>{{ result.get('forms_found', 0) }}</strong>
             </div>
 
             <div class="website-metric-card">
                 <i class="fas fa-lock"></i>
                 <span>Password Forms</span>
-                <strong>{{ result.get('password_forms', 0) }}</strong>
+                <strong>{{ result.get('password_forms_found', 0) }}</strong>
             </div>
 
             <div class="website-metric-card">
                 <i class="fas fa-arrow-up-right-from-square"></i>
                 <span>External Links</span>
-                <strong>{{ result.get('external_link_count', 0) }}</strong>
+                <strong>{{ result.get('external_links_found', 0) }}</strong>
             </div>
 
         </div>

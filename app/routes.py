@@ -271,10 +271,12 @@ def website_analyzer():
                     details={
                         "hostname": result.get("hostname"),
                         "title": result.get("title"),
-                        "forms": result.get("forms", 0),
-                        "password_forms": result.get("password_forms", 0),
-                        "external_link_count": result.get(
-                            "external_link_count", 0
+                        "forms_found": result.get("forms_found", 0),
+                        "password_forms_found": result.get(
+                            "password_forms_found", 0
+                        ),
+                        "external_links_found": result.get(
+                            "external_links_found", 0
                         )
                     }
                 )

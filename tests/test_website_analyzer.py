@@ -55,7 +55,9 @@ class TestWebsiteAnalyzer(unittest.TestCase):
 
         result = analyze_website("https://example.com")
 
+        self.assertEqual(result["forms_found"], 1)
         self.assertEqual(result["password_forms_found"], 1)
+        self.assertEqual(result["external_links_found"], 0)
         self.assertEqual(result["risk_score"], 15)
         self.assertEqual(result["risk_level"], "Low")
         self.assertEqual(result["title"], "Account Login")

@@ -168,9 +168,9 @@ class TestPhishGuardRoutes(unittest.TestCase):
             "risk_score": 10,
             "risk_level": "Low",
             "findings": [],
-            "forms": 1,
-            "password_forms": 0,
-            "external_link_count": 3
+            "forms_found": 2,
+            "password_forms_found": 1,
+            "external_links_found": 3
         }
 
         self.client.post(
@@ -188,9 +188,35 @@ class TestPhishGuardRoutes(unittest.TestCase):
         self.assertEqual(records[0]["risk_level"], "Low")
         self.assertEqual(records[0]["details"]["hostname"], "example.com")
         self.assertEqual(records[0]["details"]["title"], "Example Domain")
-        self.assertEqual(records[0]["details"]["forms"], 1)
-        self.assertEqual(records[0]["details"]["password_forms"], 0)
+        self.assertEqual(records[0]["details"]["forms_found"], 2)
+        self.assertEqual(records[0]["details"]["password_forms_found"], 1)
+        self.assertEqual(records[0]["details"]["external_links_found"], 3)
    
+    @patch("app.routes.analyze_website")
+    def test_website_metrics_render_with_engine_field_names(self, mock_analyze_website):
+        mock_analyze_website.return_value = {
+            "url": "https://example.com",
+            "hostname": "example.com",
+            "title": "Example Domain",
+            "risk_score": 10,
+            "risk_level": "Low",
+            "findings": [],
+            "forms_found": 2,
+            "password_forms_found": 1,
+            "external_links_found": 3
+        }
+
+        response = self.client.post(
+            "/website-analyzer",
+            data={"url": "https://example.com"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        page = response.get_data(as_text=True)
+        self.assertIn("<strong>2</strong>", page)
+        self.assertIn("<strong>1</strong>", page)
+        self.assertIn("<strong>3</strong>", page)
+
     def test_history_filters_by_analysis_type(self):
 
         with self.app.app_context():
@@ -359,9 +385,9 @@ class TestPhishGuardRoutes(unittest.TestCase):
             "risk_score": 0,
             "risk_level": "Low",
             "findings": [],
-            "forms": 0,
-            "password_forms": 0,
-            "external_link_count": 0
+            "forms_found": 0,
+            "password_forms_found": 0,
+            "external_links_found": 0
         }
 
         response = self.client.post(
