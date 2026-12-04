@@ -131,34 +131,50 @@ The current code includes the following safeguards:
 See [SECURITY.md](SECURITY.md) for the security model and limitations.
 
 ## Project structure
-
 ```text
 PhishGuard/
-├── app/
-│   ├── __init__.py
-│   ├── database.py
-│   ├── routes.py
-│   ├── engines/
-│   │   ├── url_detector.py
-│   │   ├── email_analyzer.py
-│   │   ├── website_analyzer.py
-│   │   └── secure_transport.py
-│   ├── static/
-│   │   └── css/
-│   │       └── style.css
-│   └── templates/
-├── tests/
-├── instance/
-│   └── phishguard.db
-├── config.py
-├── requirements.txt
-├── run.py
-├── .env.example
-├── .env
-├── README.md
-├── DEPLOYMENT_NOTES.md
-└── SECURITY.md
-```
+|-- app/
+|   |-- __init__.py
+|   |-- database.py
+|   |-- routes.py
+|   |-- engines/
+|   |   |-- __init__.py
+|   |   |-- url_detector.py
+|   |   |-- email_analyzer.py
+|   |   |-- website_analyzer.py
+|   |   `-- secure_transport.py
+|   |-- static/
+|   |   `-- css/
+|   |       `-- style.css
+|   `-- templates/
+|       |-- 404.html
+|       |-- _logout.html
+|       |-- analysis_details.html
+|       |-- email_analyzer.html
+|       |-- history.html
+|       |-- index.html
+|       |-- login.html
+|       |-- url_scanner.html
+|       `-- website_analyzer.html
+|-- tests/
+|   |-- test_authentication.py
+|   |-- test_database_migrations.py
+|   |-- test_email_analyzer.py
+|   |-- test_production_configuration.py
+|   |-- test_routes.py
+|   |-- test_secure_transport.py
+|   |-- test_url_detector.py
+|   `-- test_website_analyzer.py
+|-- config.py
+|-- requirements.txt
+|-- run.py
+|-- .env.example
+|-- .gitignore
+|-- README.md
+|-- INSTALLATION.txt
+|-- DEPLOYMENT_NOTES.md
+|-- SECURITY.md
+`-- SECURITY_UPDATE_README.txt
 
 The `.env` file contains local secrets and must not be committed to version control. The database file is local application data and should be backed up according to the deployment plan.
 
@@ -259,7 +275,7 @@ From the project root, with the virtual environment activated:
 python -m unittest discover -s tests -v
 ```
 
-The latest full test run reported **95 tests passing** in the development environment at the time this documentation was prepared. Re-run the suite after any code or dependency change; test results can change with the environment.
+The latest full test run reported **96 tests passing** in the development environment at the time this documentation was prepared. Re-run the suite after any code or dependency change; test results can change with the environment.
 
 ## Production deployment
 
