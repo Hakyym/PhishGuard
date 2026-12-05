@@ -23,6 +23,46 @@ PhishGuard is a Flask web application that helps users inspect suspicious URLs, 
 
 ## Project capabilities
 
+## Application Screenshots
+
+The following screenshots demonstrate the main features and user interface of PhishGuard.
+
+### 1. Dashboard
+
+The main application interface.
+
+![PhishGuard Dashboard](docs/screenshots/dashboard.png)
+
+### 2. URL Scanner
+
+Interface for submitting and analyzing suspicious URLs.
+
+![PhishGuard URL Scanner](docs/screenshots/url-scanner.png)
+
+### 3. Email Analyzer
+
+Analyzes manually submitted email content for potential phishing indicators.
+
+![PhishGuard Email Analyzer](docs/screenshots/email-analyzer.png)
+
+### 4. Website Analyzer
+
+Examines publicly accessible websites for suspicious characteristics.
+
+![PhishGuard Website Analyzer](docs/screenshots/website-analyzer.png)
+
+### 5. Analysis History
+
+Displays previously completed analyses and their risk classifications.
+
+![PhishGuard Analysis History](docs/screenshots/analysis-history.png)
+
+### 6. PDF Report
+
+Example of a generated PhishGuard analysis report.
+
+![PhishGuard PDF Report](docs/screenshots/pdf-report.png)
+
 ### 1. URL scanner
 
 Performs offline analysis of a submitted URL. It does not visit the submitted URL. Current checks include:
