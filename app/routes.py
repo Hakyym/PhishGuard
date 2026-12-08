@@ -128,7 +128,7 @@ def health_check():
 # --------------------------------------------------
 
 @main.route("/url-scanner", methods=["GET", "POST"])
-@limiter.limit("20 per hour")
+@limiter.limit("30 per hour", methods=["POST"])
 def url_scanner():
 
     result = None
@@ -173,7 +173,7 @@ def url_scanner():
 # --------------------------------------------------
 
 @main.route("/email-analyzer", methods=["GET", "POST"])
-@limiter.limit("20 per hour")
+@limiter.limit("30 per hour", methods=["POST"])
 def email_analyzer():
 
     result = None
@@ -241,7 +241,7 @@ def email_analyzer():
 # --------------------------------------------------
 
 @main.route("/website-analyzer", methods=["GET", "POST"])
-@limiter.limit("10 per hour")
+@limiter.limit("30 per hour", methods=["POST"])
 def website_analyzer():
 
     result = None
